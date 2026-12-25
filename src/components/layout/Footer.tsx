@@ -83,12 +83,20 @@ export default function Footer() {
         <span className="min-h-11 content-center text-on-inverse/80">
           © 2027 {site.name}, {site.subtitle} · All times in IST
         </span>
-        <Link
-          href="/admin"
-          className="flex min-h-11 items-center text-on-inverse/80 no-underline hover:text-on-inverse hover:underline"
-        >
-          Admin
-        </Link>
+        <div className="flex items-center gap-4">
+          <Link
+            href={site.urls.privacy}
+            className="flex min-h-11 items-center text-on-inverse/80 no-underline hover:text-on-inverse hover:underline"
+          >
+            Privacy
+          </Link>
+          <Link
+            href="/admin"
+            className="flex min-h-11 items-center text-on-inverse/80 no-underline hover:text-on-inverse hover:underline"
+          >
+            Admin
+          </Link>
+        </div>
       </div>
     </footer>
   );

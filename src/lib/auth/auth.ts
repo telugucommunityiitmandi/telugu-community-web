@@ -57,7 +57,10 @@ export const auth = betterAuth({
             return;
           }
           if (context?.path.startsWith("/callback")) {
-            throw context.redirect("/auth/error?error=institute_email_required");
+            throw new APIError("FORBIDDEN", {
+              code: "institute_email_required",
+              message: "institute_email_required",
+            });
           }
           throw new APIError("FORBIDDEN", { message: errorMessage });
         },
@@ -76,7 +79,10 @@ export const auth = betterAuth({
             return;
           }
           if (context?.path.startsWith("/callback")) {
-            throw context.redirect("/auth/error?error=institute_email_required");
+            throw new APIError("FORBIDDEN", {
+              code: "institute_email_required",
+              message: "institute_email_required",
+            });
           }
           throw new APIError("FORBIDDEN", { message: errorMessage });
         },
