@@ -57,7 +57,11 @@ export async function registerForEventAction(input: unknown) {
 }
 
 export async function withdrawRegistrationAction(input: unknown) {
-  return runAction(eventOnly, input, (ctx, data) => withdrawRegistration(ctx, data));
+  return runAction(eventOnly, input, async (ctx, data) => {
+    const result = await withdrawRegistration(ctx, data);
+    if (result.ok) updateTag(tags.seats(data.eventId));
+    return result;
+  });
 }
 
 export async function submitUtrAction(input: unknown) {
@@ -81,7 +85,11 @@ export async function leaveTeamAction(input: unknown) {
 }
 
 export async function withdrawTeamAction(input: unknown) {
-  return runAction(eventOnly, input, (ctx, data) => withdrawTeam(ctx, data));
+  return runAction(eventOnly, input, async (ctx, data) => {
+    const result = await withdrawTeam(ctx, data);
+    if (result.ok) updateTag(tags.seats(data.eventId));
+    return result;
+  });
 }
 
 export async function setJoinCodeLockedAction(input: unknown) {

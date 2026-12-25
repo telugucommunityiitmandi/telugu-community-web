@@ -453,3 +453,8 @@ The About team roster stays static content (`CoreTeamProfile`), never database-d
 - updateTag only in action wrappers: seats:<id> when the last seat is taken; community-count on join/leave.
 - Payee name, UPI ID, amount and reference come only from getMyEventState, only to a viewer with their own active registration.
 - Unauthenticated writes require Turnstile, so alumni opt-in and anonymous complaints wait for Prompt 5b.
+## Q. Prompt 5a (admin)
+- Admin writes go through src/app/actions/admin.ts: admin role checked server-side, audit row in the same transaction, audit_head locked last. The advisor is read-only.
+- getAdminSnapshot() returns demo-store shapes. Complaints stay empty until Prompt 5b.
+- Never fewer than 2 active admins. Soft-deleting a festival hides its events too.
+- The server snake draft (services/admin/draft.ts) is authoritative in real mode.

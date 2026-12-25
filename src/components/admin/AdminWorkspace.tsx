@@ -12,39 +12,8 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import {
-  addCommitteeMember,
-  adminRemoveTeamMember,
-  adminSetRegistrationFlags,
-  adminUpdateRegistration,
-  adminWithdrawRegistration,
-  approveAlumni,
-  createEvent,
-  createFestival,
-  escalateComplaint,
-  generateTeams,
-  markComplaintRead,
-  moveTeamMember,
-  publishResult,
-  publishTeams,
-  recordExport,
-  reassignCaptain,
-  rejectAlumni,
-  removeCommitteeMember,
-  restoreEvent,
-  restoreFestival,
-  saveResult,
-  setComplaintStatus,
-  setCommitteeActive,
-  setManualStatus,
-  setWindowOverride,
-  softDeleteEvent,
-  softDeleteFestival,
-  updateEvent,
-  updateFestival,
-} from "@/lib/demo/actions";
 import { listComplaintsFor } from "@/lib/demo/visibility";
-import { useDemoState, useHydrated } from "@/lib/demo/store";
+import { isDemoMode } from "@/lib/demo-mode";
 import { useViewer } from "@/lib/seams/viewer";
 import { can } from "@/lib/demo/permissions";
 import { balanceReport } from "@/lib/teams";
@@ -64,6 +33,7 @@ import { Modal as UIKitModal } from "@/components/ui/Modal";
 import { Drawer } from "@/components/ui/Drawer";
 import { DataTable as AdminDataTable } from "@/components/admin/DataTable";
 import { previewAsAdmin } from "@/lib/seams/viewer";
+import { useAdminData, type AdminData } from "@/components/admin/useAdminData";
 import type {
   AcademicYear,
   ComplaintStatus,
@@ -81,7 +51,6 @@ import type {
   VolunteerArea,
 } from "@/lib/types";
 
-const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
 const years: AcademicYear[] = ["Y1", "Y2", "Y3", "Y4", "PG"];
 const categories: EventCategory[] = ["game", "competition", "puja", "food", "cultural", "workshop", "other"];
 const areas: VolunteerArea[] = ["decoration", "food", "games", "registration_desk", "any"];
@@ -221,7 +190,9 @@ function EventEditor({
   const [seatHoldHours, setSeatHoldHours] = useState(existing?.payment ? String(existing.payment.seatHoldHours) : "4");
   const { notify } = useAdminFeedback();
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const { actions } = useAdminData();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const id = existing?.id ?? `${slugify(title)}-${crypto.randomUUID().slice(0, 8)}`;
     const reg: RegistrationConfig = registrationMode === "none"
@@ -271,9 +242,9 @@ function EventEditor({
       updatedAt: existing?.updatedAt ?? new Date().toISOString(),
       updatedBy: existing?.updatedBy ?? { id: viewer.id ?? "", name: viewer.name, role: "admin" },
     };
-    const result = existing
-      ? updateEvent(context(viewer), { eventId: existing.id, changes: draft })
-      : createEvent(context(viewer), draft);
+    const result = await (existing
+      ? actions.updateEvent(context(viewer), { eventId: existing.id, changes: draft })
+      : actions.createEvent(context(viewer), draft));
     if (!result.ok) {
       notify({ tone: "error", message: result.message });
       return;
@@ -389,7 +360,7 @@ function FestivalEditor({
   onClose,
 }: {
   existing: Festival | null;
-  state: ReturnType<typeof useDemoState>;
+  state: AdminData;
   viewer: Viewer;
   onClose: () => void;
 }) {
@@ -408,7 +379,9 @@ function FestivalEditor({
   const [override, setOverride] = useState<TimeWindow["override"]>(existing?.volunteerWindow.override ?? "auto");
   const { notify } = useAdminFeedback();
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  const { actions } = useAdminData();
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const draft: Festival = {
       id: existing?.id ?? `${slugify(name)}-${crypto.randomUUID().slice(0, 8)}`,
@@ -425,9 +398,9 @@ function FestivalEditor({
       updatedAt: existing?.updatedAt ?? new Date().toISOString(),
       updatedBy: existing?.updatedBy ?? { id: viewer.id ?? "", name: viewer.name, role: "admin" },
     };
-    const result = existing
-      ? updateFestival(context(viewer), { festivalId: existing.id, changes: draft })
-      : createFestival(context(viewer), draft);
+    const result = await (existing
+      ? actions.updateFestival(context(viewer), { festivalId: existing.id, changes: draft })
+      : actions.createFestival(context(viewer), draft));
     if (!result.ok) notify({ tone: "error", message: result.message });
     else {
       notify({ tone: "success", message: existing ? "Festival updated." : "Festival created." });
@@ -461,7 +434,7 @@ function FestivalEditor({
 }
 
 function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  const state = useDemoState();
+  const { data: state, actions } = useAdminData();
   const [query, setQuery] = useState("");
   const [showDeleted, setShowDeleted] = useState(false);
   const [mode, setMode] = useState<
@@ -486,10 +459,11 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
     if (mode.id && formExpanded) formRef.current?.querySelector<HTMLElement>("h2")?.focus();
   }, [formExpanded, mode]);
 
-  function showResult<T>(
-    result: { ok: true; data: T } | { ok: false; message: string },
+  async function showResult<T>(
+    pendingResult: Promise<{ ok: true; data: T } | { ok: false; message: string }>,
     successMessage: string,
-  ) {
+  ): Promise<void> {
+    const result = await pendingResult;
     notify(result.ok
       ? { tone: "success", message: successMessage }
       : { tone: "error", message: result.message });
@@ -508,9 +482,9 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
   function confirmDelete() {
     if (!deleteTarget) return;
     if (deleteTarget.kind === "festival") {
-      showResult(softDeleteFestival(context(viewer), { festivalId: deleteTarget.id }), "Festival soft deleted.");
+      void showResult(actions.softDeleteFestival(context(viewer), { festivalId: deleteTarget.id }), "Festival soft deleted.");
     } else {
-      showResult(softDeleteEvent(context(viewer), { eventId: deleteTarget.id }), "Event soft deleted.");
+      void showResult(actions.softDeleteEvent(context(viewer), { eventId: deleteTarget.id }), "Event soft deleted.");
     }
     setDeleteTarget(null);
   }
@@ -591,7 +565,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
                         <select
                           className={`${inputClass} min-h-11 w-auto`}
                           value={festival.volunteerWindow.override}
-                          onChange={(event) => showResult(setWindowOverride(context(viewer), {
+                          onChange={(event) => void showResult(actions.setWindowOverride(context(viewer), {
                             festivalId: festival.id,
                             kind: "volunteer",
                             window: { ...festival.volunteerWindow, override: event.target.value as TimeWindow["override"] },
@@ -603,7 +577,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
                     )}
                     {editable && <button className={buttonClass} type="button" onClick={() => switchMode({ kind: "festival", id: festival.id })}>Edit</button>}
                     {editable && (festival.deletedAt
-                      ? <button className={buttonClass} type="button" onClick={() => showResult(restoreFestival(context(viewer), { festivalId: festival.id }), "Festival restored.")}>Restore</button>
+                      ? <button className={buttonClass} type="button" onClick={() => void showResult(actions.restoreFestival(context(viewer), { festivalId: festival.id }), "Festival restored.")}>Restore</button>
                       : <button className={buttonClass} type="button" onClick={() => setDeleteTarget({ kind: "festival", id: festival.id, label: festival.name.en })}>Soft delete</button>)}
                     <Link className="btn bgh inline-flex items-center justify-center" href={`/events#festival-${encodeURIComponent(festival.id)}`}>Open</Link>
                   </div>
@@ -630,7 +604,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
                                     aria-label={`Set status for ${event.title.en}`}
                                     className={`${inputClass} min-h-11 w-auto`}
                                     value={event.manualStatus ?? ""}
-                                    onChange={(change) => showResult(setManualStatus(context(viewer), {
+                                    onChange={(change) => void showResult(actions.setManualStatus(context(viewer), {
                                       eventId: event.id,
                                       status: change.target.value ? change.target.value as ManualStatus : null,
                                       statusNote: event.statusNote,
@@ -644,7 +618,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
                               )}
                               {editable && <button className={buttonClass} type="button" onClick={() => switchMode({ kind: "event", festivalId: festival.id, id: event.id })}>Edit</button>}
                               {editable && (event.deletedAt
-                                ? <button className={buttonClass} type="button" onClick={() => showResult(restoreEvent(context(viewer), { eventId: event.id }), "Event restored.")}>Restore</button>
+                                ? <button className={buttonClass} type="button" onClick={() => void showResult(actions.restoreEvent(context(viewer), { eventId: event.id }), "Event restored.")}>Restore</button>
                                 : <button className={buttonClass} type="button" onClick={() => setDeleteTarget({ kind: "event", id: event.id, label: event.title.en })}>Soft delete</button>)}
                             </div>
                           </li>
@@ -681,7 +655,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
 }
 
 function RegistrationsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  const state = useDemoState();
+  const { data: state, actions } = useAdminData();
   const [eventId, setEventId] = useState(state.events.find((event) => event.deletedAt === null)?.id ?? "");
   const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
@@ -692,28 +666,40 @@ function RegistrationsTab({ viewer, editable }: { viewer: Viewer; editable: bool
   const now = new Date().toISOString();
   const yearsSummary = years.map((year) => ({ year, count: registrations.filter((item) => item.year === year && item.status === "active").length }));
 
-  function exportRows() {
+  async function exportRows() {
     if (!event) return;
     const rows: unknown[][] = [
       ["Name", "Email", "Year", "Status", "Payment", "Checked in"],
       ...visible.map((row) => [row.userName, row.userEmail, row.year, row.status, row.payment?.status ?? "not_required", row.checkedInAt ? "Yes" : "No"]),
     ];
-    const result = recordExport(context(viewer), { label: event.title.en, entityId: event.id, rowCount: visible.length });
-    if (!result.ok) { setMessage(result.message); return; }
-    downloadCsv(`${event.id}-${istDateKey(now)}.csv`, rows);
+    if (isDemoMode) {
+      const result = await actions.recordExport(context(viewer), { label: event.title.en, entityId: event.id, rowCount: visible.length });
+      if (!result.ok) { setMessage(result.message); return; }
+      downloadCsv(`${event.id}-${istDateKey(now)}.csv`, rows);
+    } else {
+      downloadCsv(`${event.id}-${istDateKey(now)}.csv`, rows);
+      const result = await actions.recordExport(context(viewer), { label: event.title.en, entityId: event.id, rowCount: visible.length });
+      if (!result.ok) { setMessage(result.message); return; }
+    }
     setMessage(`Exported ${visible.length} registrations.`);
   }
 
   function changeFlag(registrationId: string, operation: "verify" | "reject" | "check_in" | "undo_check_in") {
-    const result = adminSetRegistrationFlags(context(viewer), { registrationId, operation });
-    setMessage(result.ok ? "Registration updated." : result.message);
+    void actions.adminSetRegistrationFlags(context(viewer), { registrationId, operation }).then((result) => {
+      setMessage(result.ok ? "Registration updated." : result.message);
+    });
+  }
+  function changePayment(registrationId: string, decision: "verify" | "reject" | "reopen" | "refunded") {
+    void actions.setPayment({ registrationId, decision }).then((result) => {
+      setMessage(result.ok ? "Payment updated." : result.message);
+    });
   }
   return (
     <section>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Event"><select className={inputClass} value={eventId} onChange={(event) => setEventId(event.target.value)}>{state.events.filter((item) => item.deletedAt === null).map((item) => <option key={item.id} value={item.id}>{item.title.en}</option>)}</select></Field>
         <Field label="Search name or email"><input className={inputClass} value={query} onChange={(event) => setQuery(event.target.value)} /></Field>
-        <div className="flex items-end"><button className={buttonClass} type="button" disabled={!editable || !event} onClick={exportRows}>Export CSV</button></div>
+        <div className="flex items-end"><button className={buttonClass} type="button" disabled={!editable || !event} onClick={() => void exportRows()}>Export CSV</button></div>
       </div>
       {event && <div className="mt-4 grid gap-2 border border-border bg-surface p-3 sm:grid-cols-2 lg:grid-cols-6">
         {yearsSummary.map((item) => <p key={item.year} className="text-sm"><strong>{item.year}</strong> · {item.count}</p>)}
@@ -739,12 +725,14 @@ function RegistrationsTab({ viewer, editable }: { viewer: Viewer; editable: bool
             editable={editable}
             viewer={viewer}
             onAction={changeFlag}
+            onPayment={changePayment}
+            realMode={!isDemoMode}
             setMessage={setMessage}
           />
         )}
       />
       <h3 className="mt-6 font-semibold">Refund pending</h3>
-      <ul className="mt-2 space-y-2">{registrations.filter((item) => item.payment?.status === "refund_pending").map((item) => <li key={item.id} className="border border-border p-3 text-sm">{item.userName} · ₹{item.payment?.amountInr} · withdrawn {item.withdrawnAt ? formatIST(item.withdrawnAt) : ""}</li>)}</ul>
+      <ul className="mt-2 space-y-2">{registrations.filter((item) => item.payment?.status === "refund_pending").map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-border p-3 text-sm">{item.userName} · ₹{item.payment?.amountInr} · withdrawn {item.withdrawnAt ? formatIST(item.withdrawnAt) : ""}{editable && !isDemoMode && <button className={buttonClass} type="button" onClick={() => changePayment(item.id, "refunded")}>Mark refunded</button>}</li>)}</ul>
       {message && <ActionNotice error={message.includes("cannot") || message.includes("must")}>{message}</ActionNotice>}
       {!editable && <p className="mt-3 text-sm text-muted">Advisor view · read only.</p>}
     </section>
@@ -756,22 +744,27 @@ function RegistrationRow({
   editable,
   viewer,
   onAction,
+  onPayment,
+  realMode,
   setMessage,
 }: {
   registration: Registration;
   editable: boolean;
   viewer: Viewer;
   onAction: (id: string, op: "verify" | "reject" | "check_in" | "undo_check_in") => void;
+  onPayment: (id: string, decision: "verify" | "reject" | "reopen" | "refunded") => void;
+  realMode: boolean;
   setMessage: (message: string) => void;
 }) {
+  const { actions } = useAdminData();
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(registration.userName);
   const [email, setEmail] = useState(registration.userEmail);
   const [year, setYear] = useState<AcademicYear>(registration.year);
   const [error, setError] = useState("");
   const muted = registration.status === "withdrawn";
-  function save() {
-    const result = adminUpdateRegistration(context(viewer), {
+  async function save() {
+    const result = await actions.adminUpdateRegistration(context(viewer), {
       registrationId: registration.id,
       userName: name,
       userEmail: email,
@@ -793,24 +786,27 @@ function RegistrationRow({
     <td className="px-3 py-3">{registration.payment?.status ?? "Not required"}{registration.payment?.utr && <div className="font-mono text-xs text-muted">UTR {registration.payment.utr}</div>}</td>
     <td className="px-3 py-3">{registration.checkedInAt ? `Checked in · ${formatIST(registration.checkedInAt)}` : "Not checked in"}</td>
     <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
+      {editable && (registration.payment?.status === "pending_verification" || (realMode && registration.payment?.status === "verified")) && (
+        <button className={buttonClass} type="button" onClick={() => onPayment(registration.id, registration.payment?.status === "verified" ? "reopen" : "verify")}>UPI Verified{registration.payment?.status === "verified" ? " ✓" : ""}</button>
+      )}
       {editable && registration.payment?.status === "pending_verification" && <>
-        <button className={buttonClass} type="button" onClick={() => onAction(registration.id, "verify")}>UPI Verified</button>
         <button className={buttonClass} type="button" onClick={() => onAction(registration.id, "reject")}>Reject</button>
       </>}
       {editable && registration.status === "active" && <button className={buttonClass} type="button" onClick={() => onAction(registration.id, registration.checkedInAt ? "undo_check_in" : "check_in")}>{registration.checkedInAt ? "Undo Check-In" : "Door Check-In"}</button>}
       {editable && registration.status === "active" && <button className={buttonClass} type="button" onClick={() => {
-        const result = adminWithdrawRegistration(context(viewer), { registrationId: registration.id });
-        setMessage(result.ok ? "Registration withdrawn by admin." : result.message);
+        void actions.adminWithdrawRegistration(context(viewer), { registrationId: registration.id }).then((result) => {
+          setMessage(result.ok ? "Registration withdrawn by admin." : result.message);
+        });
       }}>Withdraw</button>}
       {editable && (editing
         ? <><button className={buttonClass} type="button" onClick={save}>Save edit</button><button className={buttonClass} type="button" onClick={() => setEditing(false)}>Cancel edit</button></>
-        : <button className={buttonClass} type="button" onClick={() => setEditing(true)}>Edit</button>)}
+        : realMode ? null : <button className={buttonClass} type="button" onClick={() => setEditing(true)}>Edit</button>)}
     </div></td>
   </tr>;
 }
 
 function TeamsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  const state = useDemoState();
+  const { data: state, actions } = useAdminData();
   const eligible = state.events.filter((event) => event.deletedAt === null && ["core_teams", "self_teams"].includes(event.registration.mode));
   const [eventId, setEventId] = useState(eligible[0]?.id ?? "");
   const [teamCount, setTeamCount] = useState("2");
@@ -825,12 +821,17 @@ function TeamsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
   const currentSummary = summaryDrafts[eventId] ?? result?.summary ?? { en: "" };
   const core = event?.registration.mode === "core_teams";
 
-  function generate() {
+  async function generate() {
     if (!event) return;
     if (teamSet?.published && !window.confirm("Teams are published. Regenerate and replace the published set?")) return;
-    const numberSeed = seed.trim() ? Number(seed) : crypto.getRandomValues(new Uint32Array(1))[0];
-    if (!Number.isSafeInteger(numberSeed)) { setResultMessage("Seed must be a whole number."); return; }
-    const outcome = generateTeams(context(viewer), {
+    const numberSeed = seed.trim()
+      ? Number(seed)
+      : crypto.getRandomValues(new Uint32Array(1))[0] % 2147483647 + 1;
+    if (!Number.isSafeInteger(numberSeed) || numberSeed < 1 || numberSeed > 2147483647) {
+      setResultMessage("Seed must be a whole number between 1 and 2147483647.");
+      return;
+    }
+    const outcome = await actions.generateTeams(context(viewer), {
       eventId,
       teamCount: Number(teamCount),
       seed: numberSeed,
@@ -839,8 +840,8 @@ function TeamsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
     setResultMessage(outcome.ok ? `Draft generated with seed ${numberSeed}.` : outcome.message);
   }
 
-  function savePlacements() {
-    const saved = saveResult(context(viewer), {
+  async function savePlacements() {
+    const saved = await actions.saveResult(context(viewer), {
       eventId,
       placements: currentPlacements,
       summary: currentSummary.en.trim() ? {
@@ -864,15 +865,16 @@ function TeamsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
       </div>
       {core && <>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          <Field label="Team count"><input className={inputClass} disabled={!editable} type="number" min="1" max="32" value={teamCount} onChange={(event) => setTeamCount(event.target.value)} /></Field>
+          <Field label="Team count"><input className={inputClass} disabled={!editable} type="number" min="2" max="32" value={teamCount} onChange={(event) => setTeamCount(event.target.value)} /></Field>
           <Field label="Optional deterministic seed"><input className={inputClass} disabled={!editable} type="number" step="1" value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="Blank = random seed" /></Field>
-          {editable && <div className="flex items-end"><button className={buttonClass} type="button" onClick={generate}>Generate snake draft</button></div>}
+          {editable && <div className="flex items-end"><button className={buttonClass} type="button" onClick={() => void generate()}>Generate snake draft</button></div>}
         </div>
         {teamSet && <DraftPreview teamSet={teamSet} eventId={eventId} viewer={viewer} editable={editable} />}
         {teamSet && editable && <div className="mt-3 flex items-center gap-3">
           <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={teamSet.published} onChange={(event) => {
-            const outcome = publishTeams(context(viewer), { eventId, published: event.target.checked });
-            setResultMessage(outcome.ok ? (event.target.checked ? "Teams published." : "Teams unpublished.") : outcome.message);
+            void actions.publishTeams(context(viewer), { eventId, published: event.target.checked }).then((outcome) => {
+              setResultMessage(outcome.ok ? (event.target.checked ? "Teams published." : "Teams unpublished.") : outcome.message);
+            });
           }} /> Publish teams</label>
           {teamSet.seed !== null && <span className="text-sm text-muted">Seed: {teamSet.seed}</span>}
         </div>}
@@ -892,10 +894,11 @@ function TeamsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
         </div>
         {editable && <div className="mt-3 flex flex-wrap gap-2">
           <button className={buttonClass} type="button" onClick={() => setPlacementDrafts((all) => ({ ...all, [eventId]: [...currentPlacements, { rank: currentPlacements.length + 1, label: "", score: null }] }))}>Add placement</button>
-          <button className={buttonClass} type="button" onClick={savePlacements}>Save results</button>
+          <button className={buttonClass} type="button" onClick={() => void savePlacements()}>Save results</button>
           {result && <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={result.published} onChange={(event) => {
-            const outcome = publishResult(context(viewer), { eventId, published: event.target.checked });
-            setResultMessage(outcome.ok ? "Result publication updated." : outcome.message);
+            void actions.publishResult(context(viewer), { eventId, published: event.target.checked }).then((outcome) => {
+              setResultMessage(outcome.ok ? "Result publication updated." : outcome.message);
+            });
           }} /> Publish results</label>}
         </div>}
         <div className="grid gap-3 sm:grid-cols-2">
@@ -910,7 +913,7 @@ function TeamsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
 }
 
 function DraftPreview({ teamSet, eventId, viewer, editable }: { teamSet: TeamSet; eventId: string; viewer: Viewer; editable: boolean }) {
-  const state = useDemoState();
+  const { data: state, actions } = useAdminData();
   const [message, setMessage] = useState("");
   const report = balanceReport(teamSet.teams);
   return <>
@@ -921,8 +924,9 @@ function DraftPreview({ teamSet, eventId, viewer, editable }: { teamSet: TeamSet
           <span>{member.name} · {member.year} · Skill {member.skill ?? "—"}</span>
           {editable && <label className="text-xs">Move to
             <select className="ml-1 min-h-11 border border-border-strong bg-bg px-2" value={team.id} onChange={(event) => {
-              const response = moveTeamMember(context(viewer), { eventId, userId: member.userId, toTeamId: event.target.value });
-              setMessage(response.ok ? "Player moved." : response.message);
+              void actions.moveTeamMember(context(viewer), { eventId, userId: member.userId, toTeamId: event.target.value }).then((response) => {
+                setMessage(response.ok ? "Player moved." : response.message);
+              });
             }}>
               {teamSet.teams.map((target) => <option key={target.id} value={target.id}>{target.name}</option>)}
             </select>
@@ -939,21 +943,24 @@ function DraftPreview({ teamSet, eventId, viewer, editable }: { teamSet: TeamSet
 }
 
 function SelfTeams({ teamSet, eventId, viewer, editable }: { teamSet: TeamSet; eventId: string; viewer: Viewer; editable: boolean }) {
+  const { actions } = useAdminData();
   const [message, setMessage] = useState("");
   return <div className="mt-4 grid gap-3 md:grid-cols-2">{teamSet.teams.map((team) => <article key={team.id} className="border border-border p-4">
     <h3 className="font-semibold">{team.name}</h3>
     <label className="mt-2 block text-sm">Captain
       <select disabled={!editable} className={inputClass} value={team.captainUserId ?? ""} onChange={(event) => {
-        const outcome = reassignCaptain(context(viewer), { eventId, teamId: team.id, userId: event.target.value });
-        setMessage(outcome.ok ? "Captain reassigned." : outcome.message);
+        void actions.reassignCaptain(context(viewer), { eventId, teamId: team.id, userId: event.target.value }).then((outcome) => {
+          setMessage(outcome.ok ? "Captain reassigned." : outcome.message);
+        });
       }}>
         <option value="">No captain</option>{team.members.map((member) => <option key={member.userId} value={member.userId}>{member.name}</option>)}
       </select>
     </label>
     <ul className="mt-2 space-y-1 text-sm">{team.members.map((member) => <li key={member.userId} className="flex min-h-11 items-center justify-between gap-2">{member.name} · {member.year}
       {editable && <button className={buttonClass} type="button" onClick={() => {
-        const outcome = adminRemoveTeamMember(context(viewer), { eventId, teamId: team.id, userId: member.userId });
-        setMessage(outcome.ok ? "Team member removed." : outcome.message);
+        void actions.adminRemoveTeamMember(context(viewer), { eventId, teamId: team.id, userId: member.userId }).then((outcome) => {
+          setMessage(outcome.ok ? "Team member removed." : outcome.message);
+        });
       }}>Remove</button>}
     </li>)}</ul>
   </article>)}
@@ -962,41 +969,47 @@ function SelfTeams({ teamSet, eventId, viewer, editable }: { teamSet: TeamSet; e
 }
 
 function VolunteersTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  const state = useDemoState();
+  const { data: state, actions } = useAdminData();
   const [festivalId, setFestivalId] = useState(state.festivals[0]?.id ?? "");
   const [area, setArea] = useState<VolunteerArea | "">("");
   const [message, setMessage] = useState("");
   const festival = state.festivals.find((item) => item.id === festivalId);
   const volunteers = state.volunteers.filter((item) => item.festivalId === festivalId && (!area || item.area === area));
-  function changeOverride(value: TimeWindow["override"]) {
+  async function changeOverride(value: TimeWindow["override"]) {
     if (!festival) return;
-    const outcome = setWindowOverride(context(viewer), {
+    const outcome = await actions.setWindowOverride(context(viewer), {
       festivalId,
       kind: "volunteer",
       window: { ...festival.volunteerWindow, override: value },
     });
     setMessage(outcome.ok ? `Volunteer window set to ${value}.` : outcome.message);
   }
-  function exportVolunteers() {
+  async function exportVolunteers() {
     if (!festival) return;
     const rows: unknown[][] = [
       ["Name", "Email", "Preferred area", "Signed up", "Withdrawn"],
       ...volunteers.map((item) => [item.userName, item.userEmail, item.area, formatIST(item.createdAt), item.withdrawnAt ? "Yes" : "No"]),
     ];
-    const response = recordExport(context(viewer), { label: `${festival.name.en} volunteers`, entityId: festival.id, rowCount: volunteers.length });
-    if (!response.ok) { setMessage(response.message); return; }
-    downloadCsv(`${festival.slug}-volunteers-${istDateKey(new Date())}.csv`, rows);
+    if (isDemoMode) {
+      const response = await actions.recordExport(context(viewer), { label: `${festival.name.en} volunteers`, entityId: festival.id, rowCount: volunteers.length });
+      if (!response.ok) { setMessage(response.message); return; }
+      downloadCsv(`${festival.slug}-volunteers-${istDateKey(new Date())}.csv`, rows);
+    } else {
+      downloadCsv(`${festival.slug}-volunteers-${istDateKey(new Date())}.csv`, rows);
+      const response = await actions.recordExport(context(viewer), { label: `${festival.name.en} volunteers`, entityId: festival.id, rowCount: volunteers.length });
+      if (!response.ok) { setMessage(response.message); return; }
+    }
     setMessage(`Exported ${volunteers.length} volunteers.`);
   }
   return <section>
     <div className="grid gap-3 sm:grid-cols-3">
       <Field label="Festival"><select className={inputClass} value={festivalId} onChange={(event) => setFestivalId(event.target.value)}>{state.festivals.map((item) => <option key={item.id} value={item.id}>{item.name.en}</option>)}</select></Field>
       <Field label="Preferred area"><select className={inputClass} value={area} onChange={(event) => setArea(event.target.value as VolunteerArea | "")}><option value="">All areas</option>{areas.map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></Field>
-      {editable ? <Field label="Volunteer window override"><select className={inputClass} value={festival?.volunteerWindow.override ?? "auto"} onChange={(event) => changeOverride(event.target.value as TimeWindow["override"])}><option value="auto">Auto</option><option value="open">Open</option><option value="closed">Closed</option></select></Field> : <p className="self-end pb-3 text-sm">Window: {festival?.volunteerWindow.override}</p>}
+      {editable ? <Field label="Volunteer window override"><select className={inputClass} value={festival?.volunteerWindow.override ?? "auto"} onChange={(event) => void changeOverride(event.target.value as TimeWindow["override"])}><option value="auto">Auto</option><option value="open">Open</option><option value="closed">Closed</option></select></Field> : <p className="self-end pb-3 text-sm">Window: {festival?.volunteerWindow.override}</p>}
     </div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-border bg-surface p-3">
       <p className="text-sm"><strong>Community members</strong> · {state.communityMembers.filter((member) => member.leftAt === null).length}</p>
-      {editable && <button className={buttonClass} type="button" onClick={exportVolunteers}>Export CSV</button>}
+      {editable && <button className={buttonClass} type="button" onClick={() => void exportVolunteers()}>Export CSV</button>}
     </div>
     <AdminDataTable
       label="Volunteers table"
@@ -1014,8 +1027,8 @@ function VolunteersTab({ viewer, editable }: { viewer: Viewer; editable: boolean
     <h3 className="mt-7 font-semibold">Alumni approvals</h3>
     <DataTable label="Pending alumni profiles"><table className="w-full min-w-[700px] border-collapse text-sm"><thead><tr><TableHead>Name</TableHead><TableHead>Batch</TableHead><TableHead>Organization</TableHead><TableHead>Submitted</TableHead><TableHead>Review</TableHead></tr></thead><tbody>
       {state.alumni.filter((profile) => profile.status === "pending").map((profile) => <tr className="border-b border-border" key={profile.id}><td className="px-3 py-3">{profile.name}</td><td className="px-3 py-3">{profile.batch}</td><td className="px-3 py-3">{profile.org}</td><td className="px-3 py-3">{formatIST(profile.submittedAt)}</td><td className="px-3 py-3"><div className="flex gap-2">{editable && <>
-        <button className={buttonClass} type="button" onClick={() => { const outcome = approveAlumni(context(viewer), { profileId: profile.id }); setMessage(outcome.ok ? "Alumni profile approved." : outcome.message); }}>Approve</button>
-        <button className={buttonClass} type="button" onClick={() => { const outcome = rejectAlumni(context(viewer), { profileId: profile.id }); setMessage(outcome.ok ? "Alumni profile rejected." : outcome.message); }}>Reject</button>
+        <button className={buttonClass} type="button" onClick={() => { void actions.approveAlumni(context(viewer), { profileId: profile.id }).then((outcome) => setMessage(outcome.ok ? "Alumni profile approved." : outcome.message)); }}>Approve</button>
+        <button className={buttonClass} type="button" onClick={() => { void actions.rejectAlumni(context(viewer), { profileId: profile.id }).then((outcome) => setMessage(outcome.ok ? "Alumni profile rejected." : outcome.message)); }}>Reject</button>
       </>}</div></td></tr>)}
     </tbody></table></DataTable>
     {message && <ActionNotice>{message}</ActionNotice>}
@@ -1024,18 +1037,23 @@ function VolunteersTab({ viewer, editable }: { viewer: Viewer; editable: boolean
 }
 
 function ComplaintsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  useDemoState();
+  const { actions } = useAdminData();
   const [channel, setChannel] = useState<"all" | "confidential" | "anonymous">("all");
   const [status, setStatus] = useState<ComplaintStatus | "">("");
   const [selectedId, setSelectedId] = useState("");
   const [message, setMessage] = useState("");
+  if (!isDemoMode) {
+    // [DEV-PLACEHOLDER] remove in Prompt 5b
+    return <p className="text-sm text-muted">Complaints arrive in the next step.</p>;
+  }
   const complaintRows = listComplaintsFor(viewer);
   const filtered = complaintRows.filter((item) => (channel === "all" || item.channel === channel) && (!status || item.status === status));
   const selected = complaintRows.find((item) => item.id === selectedId);
   function updateStatus(next: ComplaintStatus) {
     if (!selected) return;
-    const outcome = setComplaintStatus(context(viewer), { complaintId: selected.id, status: next });
-    setMessage(outcome.ok ? `Complaint marked ${next}.` : outcome.message);
+    void actions.setComplaintStatus(context(viewer), { complaintId: selected.id, status: next }).then((outcome) => {
+      setMessage(outcome.ok ? `Complaint marked ${next}.` : outcome.message);
+    });
   }
   return <section>
     <div>
@@ -1062,14 +1080,16 @@ function ComplaintsTab({ viewer, editable }: { viewer: Viewer; editable: boolean
         {selected.readAt && <p className="mt-3 text-xs text-muted">Read by {selected.readBy?.name ?? "admin"} · {formatIST(selected.readAt)}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           {!selected.readAt && <button className={buttonClass} type="button" onClick={() => {
-            const response = markComplaintRead(context(viewer), { complaintId: selected.id });
-            setMessage(response.ok ? "Marked read." : response.message);
+            void actions.markComplaintRead(context(viewer), { complaintId: selected.id }).then((response) => {
+              setMessage(response.ok ? "Marked read." : response.message);
+            });
           }}>Mark read</button>}
           {editable && <select aria-label="Update complaint status" className="min-h-11 border border-border-strong bg-bg px-2" value={selected.status} onChange={(event) => updateStatus(event.target.value as ComplaintStatus)}>{statuses.map((item) => <option key={item} value={item}>{item}</option>)}</select>}
           {editable && selected.route === "core_admins" && <button className={buttonClass} type="button" onClick={() => {
-            const response = escalateComplaint(context(viewer), { complaintId: selected.id });
-            setMessage(response.ok ? "Escalated to the Faculty Advisor." : response.message);
-            if (response.ok) setSelectedId("");
+            void actions.escalateComplaint(context(viewer), { complaintId: selected.id }).then((response) => {
+              setMessage(response.ok ? "Escalated to the Faculty Advisor." : response.message);
+              if (response.ok) setSelectedId("");
+            });
           }}>Escalate to Faculty Advisor</button>}
         </div>
         {!editable && <p className="mt-4 text-xs text-muted">Advisor view · read-only complaints.</p>}
@@ -1080,7 +1100,7 @@ function ComplaintsTab({ viewer, editable }: { viewer: Viewer; editable: boolean
 }
 
 function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  const state = useDemoState();
+  const { data: state, actions } = useAdminData();
   const [entity, setEntity] = useState("");
   const [actor, setActor] = useState("");
   const [name, setName] = useState("");
@@ -1089,15 +1109,16 @@ function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boo
   const visibleAudit = can(viewer, "view_audit") ? state.audit : [];
   const auditRows = [...visibleAudit].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .filter((item) => (!entity || item.entity === entity) && (!actor || item.actor.name.toLowerCase().includes(actor.toLowerCase())));
-  function show<T>(response: { ok: true; data: T } | { ok: false; message: string }, success: string) {
+  async function show<T>(responsePromise: Promise<{ ok: true; data: T } | { ok: false; message: string }>, success: string) {
+    const response = await responsePromise;
     setMessage(response.ok ? success : response.message);
   }
   return <section>
     <h3 className="serif text-xl font-semibold">Core committee</h3>
-    {editable && <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={(event) => {
+    {editable && <form className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={async (event) => {
       event.preventDefault();
-      const response = addCommitteeMember(context(viewer), { name, email });
-      show(response, "Admin added.");
+      const response = await actions.addCommitteeMember(context(viewer), { name, email });
+      setMessage(response.ok ? "Admin added." : response.message);
       if (response.ok) { setName(""); setEmail(""); }
     }}>
       <Field label="Name"><input className={inputClass} required value={name} onChange={(event) => setName(event.target.value)} /></Field>
@@ -1115,8 +1136,8 @@ function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boo
         { id: "state", header: "State", cell: (member) => member.active ? "Active" : "Inactive" },
       ]}
       actions={(member) => editable && member.role === "admin" ? <div className="flex flex-wrap gap-2">
-        <button className={buttonClass} type="button" onClick={() => show(setCommitteeActive(context(viewer), { memberId: member.id, active: !member.active }), member.active ? "Admin deactivated." : "Admin activated.")}>{member.active ? "Deactivate" : "Activate"}</button>
-        <button className={buttonClass} type="button" onClick={() => show(removeCommitteeMember(context(viewer), { memberId: member.id }), "Admin removed.")}>Remove</button>
+        <button className={buttonClass} type="button" onClick={() => void show(actions.setCommitteeActive(context(viewer), { memberId: member.id, active: !member.active }), member.active ? "Admin deactivated." : "Admin activated.")}>{member.active ? "Deactivate" : "Activate"}</button>
+        <button className={buttonClass} type="button" onClick={() => void show(actions.removeCommitteeMember(context(viewer), { memberId: member.id }), "Admin removed.")}>Remove</button>
       </div> : null}
       emptyTitle="No committee members found."
     />
@@ -1124,6 +1145,35 @@ function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boo
     {message && <ActionNotice error={message.includes("At least") || message.includes("Use ") || message.includes("already")}>{message}</ActionNotice>}
     <div className="mt-8 border-t border-border pt-5">
       <h3 className="serif text-xl font-semibold">Audit log</h3>
+      {!isDemoMode && editable && <div className="mt-3 flex flex-wrap gap-2">
+        <button className={buttonClass} type="button" onClick={() => {
+          void actions.exportEverything().then((response) => {
+            if (!response.ok) {
+              setMessage(response.message);
+              return;
+            }
+            const blob = new Blob([JSON.stringify(response.data, null, 2)], { type: "application/json;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const anchor = document.createElement("a");
+            anchor.href = url;
+            anchor.download = `telugu-community-backup-${istDateKey(response.data.exportedAt)}.json`;
+            document.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setMessage("Everything exported.");
+          });
+        }}>Export everything</button>
+        <button className={buttonClass} type="button" onClick={() => {
+          void actions.verifyAuditChain().then((response) => {
+            setMessage(response.ok
+              ? response.data.brokenAtId === null
+                ? `Audit chain verified (${response.data.checked} entries).`
+                : `Audit chain broken at ${response.data.brokenAtId}.`
+              : response.message);
+          });
+        }}>Verify chain</button>
+      </div>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Filter by entity"><select className={inputClass} value={entity} onChange={(event) => setEntity(event.target.value)}><option value="">All entities</option>{Array.from(new Set(visibleAudit.map((item) => item.entity))).map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>
         <Field label="Filter by actor"><input className={inputClass} value={actor} onChange={(event) => setActor(event.target.value)} placeholder="Name contains…" /></Field>
@@ -1148,7 +1198,6 @@ function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boo
 
 export default function AdminWorkspace() {
   const viewer = useViewer();
-  const hydrated = useHydrated();
   const [switchError, setSwitchError] = useState("");
   const privileged = viewer.role === "admin" || viewer.role === "advisor";
   const editable = viewer.role === "admin";
@@ -1170,7 +1219,6 @@ export default function AdminWorkspace() {
     }
   }
 
-  if (!hydrated) return <section className="min-h-[65vh] px-4 py-16 sm:px-6 lg:px-8"><div className="mx-auto max-w-7xl text-sm text-muted">Loading demo workspace…</div></section>;
   if (!privileged) return (
     <section className="mx-auto min-h-[65vh] w-full max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8">
       <div className="max-w-3xl">
@@ -1178,7 +1226,7 @@ export default function AdminWorkspace() {
           eyebrow="Restricted workspace"
           title="Admin access required"
           description="This workspace is for active community admins and the Faculty Advisor. The prototype uses fictional sample data; no real changes are made."
-          actions={demoMode ? (
+          actions={isDemoMode ? (
             <button className={`${buttonClass} border-accent bg-accent px-5 text-on-inverse`} type="button" onClick={switchToAdmin}>
               Switch to Demo Admin Preview
             </button>
@@ -1186,7 +1234,7 @@ export default function AdminWorkspace() {
         />
         <div className="mt-6">
           <Notice tone={switchError ? "error" : "info"} title={switchError ? "Preview unavailable" : "Access restricted"}>
-            {switchError || (demoMode
+            {switchError || (isDemoMode
               ? "Use the demo preview to explore the committee console."
               : "Sign in with an authorized institute account to continue.")}
           </Notice>

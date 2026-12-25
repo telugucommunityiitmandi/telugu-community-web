@@ -507,6 +507,11 @@ export default function RegisterPanelReal({
           )}
         </section>
       )}
+      {registration?.payment?.status === "awaiting_utr" && !state?.payee && (
+        <Notice tone="warning">
+          Payment window expired. Withdraw and register again if seats remain.
+        </Notice>
+      )}
 
       <Modal
         open={withdrawOpen}

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { and, asc, count, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { events, registrations, teamMembers, teams } from "@/db/schema";
 import type {
@@ -123,7 +123,10 @@ export async function loadMyEventState(ctx: ActionContext, eventId: string): Pro
   const [seatRows, regRows, team] = await Promise.all([
     db.select({ n: count() }).from(registrations).where(seatsTakenWhere(eventId, ev.seatHoldHours)),
     db
-      .select()
+      .select({
+        ...getTableColumns(registrations),
+        holdLive: sql<boolean>`${registrations.createdAt} > now() - make_interval(hours => ${ev.seatHoldHours}::int)`,
+      })
       .from(registrations)
       .where(
         and(eq(registrations.eventId, eventId), eq(registrations.userId, userId), eq(registrations.status, "active")),
@@ -134,11 +137,8 @@ export async function loadMyEventState(ctx: ActionContext, eventId: string): Pro
 
   const taken = Number(seatRows[0]?.n ?? 0);
   const row = regRows[0];
-  const needsPayee =
-    row !== undefined &&
-    (row.paymentStatus === "awaiting_utr" ||
-      row.paymentStatus === "pending_verification" ||
-      row.paymentStatus === "rejected");
+  // Show "pay now" details only while a payment is actually due: never for expired, submitted or rejected ones.
+  const needsPayee = row !== undefined && row.paymentStatus === "awaiting_utr" && row.holdLive;
 
   const payee =
     row && needsPayee && row.payeeUpiId && row.paymentAmountInr !== null

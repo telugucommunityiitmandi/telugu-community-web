@@ -4,7 +4,7 @@ import { registrations, teamMembers, teams } from "@/db/schema";
 import { withTx } from "@/db/tx";
 import type { ActionContext, ActionResult, PaymentStatus } from "@/lib/types";
 import { insertRegistration } from "@/server/services/registrations";
-import { asStudent, fail, lockEvent, ok, randomCode, seatsTakenInTx } from "@/server/event-sql";
+import { asStudent, fail, lockEvent, ok, randomCode, seatsTakenInTx, type Tx } from "@/server/event-sql";
 
 export interface CreateTeamData {
   teamId: string;
@@ -17,6 +17,17 @@ export interface CreateTeamData {
 
 function teamNameKey(name: string): string {
   return name.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/** The captain's CURRENT team: only a team with an active registration counts. */
+async function findCaptainTeam(tx: Tx, eventId: string, userId: string) {
+  const rows = await tx
+    .select({ id: teams.id, registrationId: registrations.id, paymentStatus: registrations.paymentStatus })
+    .from(teams)
+    .innerJoin(registrations, and(eq(registrations.teamId, teams.id), eq(registrations.status, "active")))
+    .where(and(eq(teams.eventId, eventId), eq(teams.captainUserId, userId)))
+    .limit(1);
+  return rows[0] ?? null;
 }
 
 /**
@@ -170,21 +181,9 @@ export async function withdrawTeam(
     const ev = await lockEvent(tx, input.eventId);
     if (!ev) return fail("not_found", "Event not found.");
 
-    const teamRows = await tx
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.eventId, ev.id), eq(teams.captainUserId, s.id)))
-      .limit(1);
-    const team = teamRows[0];
+    const team = await findCaptainTeam(tx, ev.id, s.id);
     if (!team) return fail("not_found", "You are not a team captain for this event.");
-
-    const regRows = await tx
-      .select({ id: registrations.id, paymentStatus: registrations.paymentStatus })
-      .from(registrations)
-      .where(and(eq(registrations.teamId, team.id), eq(registrations.status, "active")))
-      .limit(1);
-    const reg = regRows[0];
-    if (!reg) return fail("not_found", "This team is already withdrawn.");
+    const reg = { id: team.registrationId, paymentStatus: team.paymentStatus };
     if (!ev.windowOpen) return fail("closed", "Registration has closed. Ask the committee to change your team.");
 
     const refundPending = reg.paymentStatus === "pending_verification" || reg.paymentStatus === "verified";
@@ -203,7 +202,11 @@ export async function withdrawTeam(
       .update(teamMembers)
       .set({ removedAt: sql`now()` })
       .where(and(eq(teamMembers.teamId, team.id), isNull(teamMembers.removedAt)));
-    await tx.update(teams).set({ joinCodeLocked: true }).where(eq(teams.id, team.id));
+    // Lock the code and free the team name for reuse.
+    await tx
+      .update(teams)
+      .set({ joinCodeLocked: true, nameKey: sql`${teams.nameKey} || '#' || ${teams.id}::text` })
+      .where(eq(teams.id, team.id));
     return ok({ refundPending });
   });
 }
@@ -218,12 +221,9 @@ export async function setJoinCodeLocked(
   return withTx(async (tx): Promise<ActionResult<{ locked: boolean }>> => {
     const ev = await lockEvent(tx, input.eventId);
     if (!ev) return fail("not_found", "Event not found.");
-    const updated = await tx
-      .update(teams)
-      .set({ joinCodeLocked: input.locked })
-      .where(and(eq(teams.eventId, ev.id), eq(teams.captainUserId, s.id)))
-      .returning({ id: teams.id });
-    if (!updated[0]) return fail("not_found", "You are not a team captain for this event.");
+    const team = await findCaptainTeam(tx, ev.id, s.id);
+    if (!team) return fail("not_found", "You are not a team captain for this event.");
+    await tx.update(teams).set({ joinCodeLocked: input.locked }).where(eq(teams.id, team.id));
     return ok({ locked: input.locked });
   });
 }
@@ -241,12 +241,7 @@ export async function removeTeamMember(
     if (!ev) return fail("not_found", "Event not found.");
     if (!ev.windowOpen) return fail("closed", "Registration has closed. Ask the committee to change your team.");
 
-    const teamRows = await tx
-      .select({ id: teams.id })
-      .from(teams)
-      .where(and(eq(teams.eventId, ev.id), eq(teams.captainUserId, s.id)))
-      .limit(1);
-    const team = teamRows[0];
+    const team = await findCaptainTeam(tx, ev.id, s.id);
     if (!team) return fail("not_found", "You are not a team captain for this event.");
 
     const updated = await tx

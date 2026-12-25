@@ -158,7 +158,7 @@ export async function getPublishedTeamSet(
   const eventTeams: PublicTeam[] = teamRows.map((teamRow) => ({
     name: teamRow.name,
     members: membersByTeam.get(teamRow.id) ?? [],
-  }));
+  })).filter((team) => team.members.length > 0);
   return toPublicTeamSet(row, eventTeams);
 }
 

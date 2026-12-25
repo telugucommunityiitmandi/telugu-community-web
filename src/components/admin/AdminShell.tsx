@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CheckCircle2, CircleAlert, X } from "lucide-react";
 import { Tabs } from "@/components/ui/Tabs";
 import { useAdminFeedback, AdminFeedbackProvider } from "@/components/admin/AdminFeedback";
+import { AdminDataProvider } from "@/components/admin/useAdminData";
 import { getRoleLabel } from "@/lib/labels";
 import { isDemo, useUnreadCount, useViewer } from "@/lib/seams/viewer";
 
@@ -126,7 +127,9 @@ function ShellContent({ tabs }: { tabs: readonly AdminTabDefinition[] }) {
 export default function AdminShell({ tabs }: { tabs: readonly AdminTabDefinition[] }) {
   return (
     <AdminFeedbackProvider>
-      <ShellContent tabs={tabs} />
+      <AdminDataProvider>
+        <ShellContent tabs={tabs} />
+      </AdminDataProvider>
     </AdminFeedbackProvider>
   );
 }
