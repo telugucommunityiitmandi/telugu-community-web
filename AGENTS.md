@@ -448,3 +448,8 @@ No `export const runtime`, `dynamic` or `revalidate` segment config. Caching is 
 
 ## O. About roster and advisor
 The About team roster stays static content (`CoreTeamProfile`), never database-driven. The Faculty Advisor card reads the advisor's NAME ONLY from the cached `getFacultyAdvisor()`; never expose the email.
+## P. Prompt 4 (student writes)
+- Server logic lives in src/server/services/* with thin wrappers in src/app/actions/*. All writes use withTx. Every registration and team write takes the EVENT row lock first (there is no separate team lock).
+- updateTag only in action wrappers: seats:<id> when the last seat is taken; community-count on join/leave.
+- Payee name, UPI ID, amount and reference come only from getMyEventState, only to a viewer with their own active registration.
+- Unauthenticated writes require Turnstile, so alumni opt-in and anonymous complaints wait for Prompt 5b.
