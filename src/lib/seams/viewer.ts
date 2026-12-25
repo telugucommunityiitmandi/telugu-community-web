@@ -7,11 +7,12 @@ import {
 } from "@/app/actions/session";
 import { authClient } from "@/lib/auth/auth-client";
 import { ViewerContext } from "@/lib/auth/viewer-context";
+import { isDemoMode } from "@/lib/demo-mode";
 import { switchDemoViewer } from "@/lib/demo/actions";
 import { countUnreadComplaintsFor } from "@/lib/demo/visibility";
 import { getDemoSnapshot, useDemoState } from "@/lib/demo/store";
 
-export const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
+export const isDemo = isDemoMode;
 
 const guestViewer: Viewer = {
   id: null,

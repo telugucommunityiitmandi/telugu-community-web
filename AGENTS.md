@@ -423,3 +423,28 @@ Every demo-only element carries a `[DEMO-ONLY]` comment. Known: the "Demo data s
 
 ## H. Seam boundaries
 Phase 2 prompts may edit only: `src/lib/seams/viewer.ts`, `src/lib/seams/live-events.ts`, `src/lib/data.ts`, the layout providers, and (when rewiring) the legacy islands and admin files that still call the demo store. Never edit the ui kit, `Navbar`/`MobileNav`/`AccountMenu`/`Footer`, or Home to wire auth or data.
+
+---
+
+# Phase 2 addendum 2 (Prompt 3)
+
+## I. Build needs the database
+`next build` reads Postgres for prerendered pages. `DATABASE_URL` must be present for builds. Cached reads never catch-and-hide errors (never return [] or null on failure); a thrown error is not cached and fails the build, leaving the previous deployment live.
+
+## J. Demo-mode module
+`src/lib/demo-mode.ts` (no "use client") exports `isDemoMode`. Server and client code import it from there. Never import runtime VALUES from a "use client" module into server code (they become client references).
+
+## K. Data source switch
+`src/lib/public-reads.ts` returns public-projected mock data when `isDemoMode`, otherwise the cached database reads in `src/lib/cache.ts`. Components never import mock-data directly. Only public mappers are used on public paths.
+
+## L. Dev-only artifacts
+Markers `[DEV-ONLY]` (expire-cache route, DB_QUERY_LOG logger) and `[DEV-PLACEHOLDER]` (real-mode placeholders for controls not yet wired) name the prompt that removes them. They are active only when `ENABLE_DEV_ROUTES`/`DB_QUERY_LOG` is "1" AND `process.env.VERCEL` is unset. Before any deploy, `grep -R "DEV-ONLY\|DEV-PLACEHOLDER" src` must be empty.
+
+## M. Route handlers and Cache Components
+No `export const runtime`, `dynamic` or `revalidate` segment config. Caching is `'use cache'` + `cacheLife` + `cacheTag`, invalidated with `updateTag` in Server Actions (route handlers use `revalidateTag` with immediate expiry). Dynamic params (`await params`) sit inside a `<Suspense>` boundary unless `generateStaticParams` covers them.
+
+## N. Leak scans
+`npm run check:leaks` scans `.next/server/app` (prerendered html/rsc) for payee/actor fields after every build. Scanning `.next/static` joins the check after demo code is deleted in Prompt 5b.
+
+## O. About roster and advisor
+The About team roster stays static content (`CoreTeamProfile`), never database-driven. The Faculty Advisor card reads the advisor's NAME ONLY from the cached `getFacultyAdvisor()`; never expose the email.

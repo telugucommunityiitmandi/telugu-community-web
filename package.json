@@ -14,6 +14,7 @@
     "check:db": "tsx --env-file=.env.local scripts/check-db.ts",
     "check:projection": "tsx --env-file=.env.local scripts/check-public-projection.ts",
     "check:identity": "tsx scripts/check-identity.ts",
+    "check:leaks": "tsx scripts/check-leaks.ts",
     "seed:admin": "tsx --env-file=.env.local scripts/seed-admin.ts",
     "seed:dev": "tsx --env-file=.env.local scripts/seed-dev.ts",
     "reset:dev": "tsx --env-file=.env.local scripts/reset-dev.ts"
