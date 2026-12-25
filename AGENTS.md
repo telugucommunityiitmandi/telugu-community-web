@@ -284,6 +284,7 @@ Phase 2 replaces `src/lib/demo/` with Neon Postgres + Drizzle + Better Auth + Se
 ## 0. Non-negotiables
 - **$0 forever.** No paid services, no email sending, no Redis/KV/queues, no cron jobs, no background workers. Everything must be correct with nothing running between requests.
 - Allowed new dependencies: `drizzle-orm`, `drizzle-kit`, `@neondatabase/serverless`, `better-auth`, `zod`, `server-only`, `tsx` (dev), and `ws` (only if the Neon driver needs it on your Node version). Anything else needs a written justification.
+  `pg` is allowed as a devDependency for drizzle-kit and scripts only.
 - Never trust the client: ignore any client-sent `viewer`, `now`, `route`, `role`, `actor`, `status`, `payeeUpiId`, `year-of-record`, or price. Derive them on the server.
 - No real personal data in the repo. `scripts/seed-dev.ts` (fictional) runs only against the DEV database; production gets `scripts/seed-admin.ts` only.
 
