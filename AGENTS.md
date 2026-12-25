@@ -103,3 +103,118 @@ src/
 - Keep pages as Server Components where possible; isolate interactivity (`Navbar`, `Reveal`, `SmoothScroll`, event category filter tabs, Freshers' Guide tabs/accordions) into small `'use client'` components.
 - Never invent broken external image URLs. Use the stylized warm editorial poster frames + Muggu patterns wherever real campus photos aren't provided yet, while supporting optional `coverImageUrl` fields so real photos drop in effortlessly later.
 - After finishing any prompt, run `npm run build` (or `npx tsc --noEmit`) to verify zero TypeScript or build errors before reporting done.
+
+---
+
+# Phase 1.5 — Interactive Prototype Rules (append to AGENTS.md)
+
+This phase builds the **whole frontend** on mock data + client-side state so every workflow can be tested before Phase 2 (Neon + Drizzle + Better Auth). Everything here must be easy to **delete or swap**. When a rule below conflicts with an earlier instruction in this file, this section wins for Phase 1.5 work.
+
+## 0. Hard boundaries
+- No chat rooms, forums, comment threads or DMs. WhatsApp stays outside the site; the site is the source of truth.
+- Public pages (`/`, `/events`, `/community`, `/community/freshers-guide`, `/community/alumni`, `/about`) keep the warm editorial look (Vermilion `#A83226`, Marigold, Parchment Ivory, Espresso `#1E1512`, Muggu SVGs). Dense tables and controls live only inside `/events/[id]` tabs and `/admin`.
+- **No real personal data anywhere in the repo or client bundle**: fictional names, fictional `demo.*@students.iitmandi.ac.in` emails, fictional UPI IDs (`demo.collector@upi`), no roll numbers. Mock data ships to every visitor's browser.
+- Only one new dependency is allowed in this phase: `qrcode.react` (UPI QR, client-only). Anything else needs a written justification.
+- Keep every existing route and anchor working: `/events#upcoming`, `#past`, `#calendar`; `/community#feedback`; `/about#story`, `#team`, `#contact`.
+
+## 1. Architecture (the Phase 2 swap seam)
+- Types live in `src/lib/types.ts` (do not redefine them elsewhere). `mock-data.ts` holds seed data only.
+- **Demo-only code lives in `src/lib/demo/`** (store, actions, permissions helpers). Deleting that folder + swapping `data.ts` must be all Phase 2 needs to remove.
+- `src/lib/data.ts`: async getters typed against `PublicReads` / `ViewerScopedReads`. Components never import `mock-data.ts` directly.
+- **All mutations are action functions** in `src/lib/demo/actions.ts` with the shape `(ctx: ActionContext, input) => ActionResult<T>`. They call `can()`, validate, mutate via `commit()`, and append audit entries. Phase 2 re-implements the same signatures as server actions. Components never write to the store or touch `localStorage` directly.
+- State: dependency-free store using `useSyncExternalStore`, persisted to `localStorage` key `tcw-demo-v<schemaVersion>`; on schema mismatch, reset to seed. `getServerSnapshot` returns the seed. Provide `resetDemo()`.
+- Hydration: server components render the seed; client components read the store only after hydration (`useHydrated()`), so server and client markup match.
+- `/events/[id]` is a thin server shell that renders a client component reading the store by id. **Do not 404 on the server** for ids missing from the seed (admins can create new events in the demo); show a not-found UI client-side.
+- `NEXT_PUBLIC_DEMO_MODE` (default `true`): shows a slim "Prototype · sample data" ribbon, the role switcher and the "Switch to Demo Admin Preview" button. Real auth in Phase 2 replaces the switcher behind the same `useViewer()` hook (shape = `Viewer`).
+
+## 2. Time (IST) and live status
+- Store UTC ISO strings only. Display with `Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ... })` via helpers in `src/lib/time.ts`. Never use `getHours()` etc. for display.
+- `useNow(intervalMs = 60000)` returns `Date | null` (null on server and first render). It pauses while `document.hidden` and refreshes on `visibilitychange`. No websockets, no polling of any server.
+- Status precedence (`getEventDisplayStatus`):
+  1. `effectiveStart = overrideStartsAt ?? startsAt`, `effectiveEnd = overrideEndsAt ?? endsAt`.
+  2. `computed = now < effectiveStart ? upcoming : now < effectiveEnd ? live : completed`.
+  3. `manualStatus === 'cancelled'` is a hard override: show **Cancelled**, hide Live/Completed, close registration, show the `statusNote` banner always.
+  4. `delayed` / `rescheduled` do NOT replace the computed status; they show as a chip next to it (e.g. "Live Now · Rescheduled") and the banner shows until `computed === 'completed'`.
+- Show "Last updated by {name} · {IST time}" on events using `updatedBy` / `updatedAt`.
+- Current term = the term containing `now`, else the next upcoming term. Festivals belong to a term via `termId` (manual). Current term first; past terms under an "Archive" toggle.
+
+## 3. Calendar
+- `.ics`: CRLF line endings, stable `UID` (`<eventId>@telugu-community`), `DTSTAMP`, `DTSTART`/`DTEND` in UTC (`...Z`), escape `, ; \` and newlines, fold lines at 75 octets, `STATUS:CANCELLED` for cancelled events. Download via `Blob` + temporary `<a download>`.
+- Google link: `https://calendar.google.com/calendar/render?action=TEMPLATE&text=&dates=<start>/<end>&details=&location=` with UTC `YYYYMMDDTHHMMSSZ`.
+- Use effective (override) times. Add a one-line note: "Calendar copies don't update if the schedule changes; check this page."
+
+## 4. Registration rules
+- Modes: `none`, `external`, `individual`, `core_teams`, `self_teams` (see types).
+- `external` (Google Form) exists only so freshers without institute email aren't locked out. The admin UI must flag these events "Not tracked here" and must not allow a payment config on them. Open links with `safeHttpUrl()` + `rel="noopener noreferrer"`.
+- Window: `isWindowOpen(w, now)`: `override 'open'` → true; `'closed'` → false; else `opensAt <= now < closesAt`. Cancelled events are always closed.
+- Withdrawal: a student/captain may withdraw only while the window is open. After close only admins may change or withdraw (via admin actions, audit-logged).
+- Capacity: `seatsTaken` counts registrations where `status==='active'` AND (`payment.status` in `pending_verification`/`verified`/`not_required`, OR `awaiting_utr` and `now < createdAt + seatHoldHours`). `rejected`/`refund_pending`/`refunded` do not hold seats. Computed at read time; **no background jobs**. For `self_teams` capacity counts teams.
+- `self_teams`: captain creates a team → 6-char join code from `JOIN_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'` generated with `crypto.getRandomValues`. Teammates join by entering the code (consent; never type someone else's email). Captain can lock/rotate the code, remove a member, or withdraw the team. Enforce `minTeamSize`/`maxTeamSize` and one team per student per event.
+- Payments (only when `event.payment` is set):
+  - After registering, show amount, a **"Pay with UPI"** deep link (`upi://pay?pa=&pn=&am=&cu=INR&tn=<registration short code>`), a "Copy UPI ID" button, and a QR (`qrcode.react`) on `md+` screens only (phones can't scan their own screen).
+  - **Payee details are shown only after the student has registered**, never on public/server-rendered markup.
+  - UTR must match `/^\d{12}$/` and be unique per `payeeUpiId` among non-rejected payments (error: "This UTR is already used").
+  - States: `awaiting_utr → pending_verification → verified | rejected`; withdrawal after payment → `refund_pending → refunded`. Admins verify against their own UPI app; never store screenshots.
+
+## 5. Year-balanced snake draft (`src/lib/teams.ts`)
+Pure function `draftTeams(registrations, teamCount, seed)`:
+1. Use a seeded PRNG (mulberry32). Same seed + same input = same teams.
+2. Group active registrations by `(year, skill)`. Shuffle within each group with the PRNG.
+3. Order groups by year ascending, then skill descending, and flatten to one list.
+4. Deal the list as ONE continuous snake across teams (T1..Tn, then Tn..T1, repeat). Do not restart the pointer between groups.
+5. Invariants: team sizes differ by at most 1; per-year counts differ by at most 1 across teams.
+`balanceReport(teams)` returns per-team counts by year and skill sums. Show it in the admin UI before publishing. Store the seed in `TeamSet`. Admins can move players manually (audit-logged); regenerating after publish requires an explicit confirmation.
+
+## 6. Complaints
+- Channels: **Confidential** (signed-in student; text "Visible to the core team admins") and **Anonymous** (no login).
+- Anonymous copy (exact): "Our database stores no user ID, session or IP with this complaint · date only." Add a small secondary line: "Our hosting provider may keep standard server logs that we don't control." Never claim more than this.
+- Turnstile: a styled placeholder component only, loaded **lazily when Anonymous is toggled**. No third-party script on page load.
+- Target `core_member` → `route = 'advisor_only'` (set in the action, not the UI) and the banner reads "Routed directly to the Faculty Advisor (hidden from student core admins)".
+- Body length 20–3000 **grapheme clusters** (`Intl.Segmenter`, never `.length`). Note on the form: "Complaint text is never emailed or sent to WhatsApp."
+- Visibility lives ONLY in `listComplaintsFor(viewer)`: advisor sees all; admin sees `route === 'core_admins'`; everyone else sees none. Components must not filter for security.
+- Unread badge = complaints visible to the viewer with `status === 'new' && readAt === null`. Marking read sets `readAt/readBy` (global, not per-viewer) and the navbar badge updates from the store.
+- Complaints are never deletable. Admins may set status and "Escalate to Faculty Advisor" (sets `route = 'advisor_only'`).
+- Audit entries for complaints record `status` / `route` / `readAt` changes only. Never log the body, submitter or case code.
+- After submit, show a one-time **case code** (copy button), store only its SHA-256 hash (`crypto.subtle`). Provide a "Check a case code" box that shows the status word only.
+
+## 7. Audit log
+- Every admin/advisor mutation appends an `AuditEntry` in the same `commit()` call. No mutation path may bypass `commit()`.
+- Entries: `entity`, `entityId`, `field`, `oldValue → newValue` (truncate to 200 chars), `actor`, `at` (UTC, shown in IST). Append-only in the UI: no edit or delete controls.
+- CSV exports are audit-logged (`entity: 'export'`, event/festival label, row count).
+- Student self-service actions are not audit-logged.
+
+## 8. CSV export (`src/lib/csv.ts`)
+UTF-8 with BOM (`\uFEFF`, needed for Telugu in Excel), CRLF, every field quoted with `"` doubled, and any cell starting with `=`, `+`, `-`, `@`, tab or CR prefixed with `'` (applies to ALL cells, including names). Filename `<slug>-<IST date>.csv`.
+
+## 9. Permissions (`src/lib/permissions.ts`: `can(viewer, action, resource?)`)
+| Capability | guest | student | admin | advisor |
+|---|---|---|---|---|
+| View public pages, published teams/results | ✓ | ✓ | ✓ | ✓ |
+| Anonymous complaint, alumni opt-in, external registration link | ✓ | ✓ | ✓ | ✓ |
+| Register / withdraw (own), volunteer, join community, confidential complaint | – | ✓ | ✓ | – |
+| Manage festivals, events, windows, statuses | – | – | ✓ | view |
+| Registrations, UPI verify, door check-in, CSV | – | – | ✓ | view |
+| Teams, draft, publish, results | – | – | ✓ | view |
+| Volunteers, alumni approvals | – | – | ✓ | view |
+| Complaints | – | – | `core_admins` route only | all |
+| Committee management | – | – | ✓ (min 2 active admins) | view |
+| Audit log | – | – | ✓ | ✓ |
+Admins are also students and keep student abilities. `Viewer` in demo mode comes from the role switcher.
+
+## 10. Committee rule
+Never allow a deactivate / remove / demote that leaves fewer than **2 active admins** (the advisor does not count). Validate emails against `@students.iitmandi.ac.in` or `@iitmandi.ac.in`.
+
+## 11. Content, links and safety
+- `LocalizedText` everywhere user-facing; render with `pickText(text, lang)` falling back to `en`. Do not build the full EN/TE UI-string toggle in this phase, but use `pickText` so it plugs in later.
+- Links from data: only `https:` via `safeHttpUrl()`; alumni LinkedIn only `linkedin.com/in/...` via `isLinkedInProfileUrl()`; always `rel="noopener noreferrer"` (`nofollow` for alumni). Never use `dangerouslySetInnerHTML`.
+- Telugu text must use the Telugu font stack explicitly (Playfair has no Telugu glyphs); line-height ≥ 1.6 for Telugu; no letter-spacing on Telugu.
+- Alumni directory is behind `siteConfig.features.alumniDirectory`. Only `approved` profiles render publicly; opt-in creates `pending`.
+
+## 12. UI quality bar
+- Mobile-first, tap targets ≥ 44px, visible focus rings, ARIA tablist pattern for tabs, focus trap + Escape for modals.
+- Add `data-lenis-prevent` to modals, popovers, dropdowns and any scrollable table. Disable Lenis on `/admin`.
+- Respect `prefers-reduced-motion` for all new animation.
+- Admin tables: sticky header, search, horizontal scroll container on small screens; no page-level sideways scroll.
+
+## 13. Definition of done (every prompt)
+`npx tsc --noEmit`, `npm run lint` and `npm run build` all pass with zero new errors or warnings. List changed files and a manual test script. Do not run `vercel`.
