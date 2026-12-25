@@ -1,7 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDownRight, ArrowUpRight, Mail, MapPin } from "lucide-react";
-import Muggu from "@/components/ui/Muggu";
+import { ArrowUpRight, Mail, MapPin } from "lucide-react";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import FacultyAdvisorCard from "@/components/about/FacultyAdvisorCard";
 import { site } from "@/config/site";
 import { getCoreTeam } from "@/lib/data";
@@ -25,7 +26,7 @@ function monogram(name: string) {
 
 function TeamCard({ member }: { member: CoreTeamProfile }) {
   return (
-    <article className="relative border border-[var(--bd)] bgp p-6 sm:p-7">
+    <SurfaceCard as="article" className="relative">
       <div className="mb-6 flex items-start justify-between gap-4">
         {member.photoUrl ? (
           <Image
@@ -60,7 +61,7 @@ function TeamCard({ member }: { member: CoreTeamProfile }) {
       <p className="cm mt-2 text-sm">{member.branch ?? "Branch details to be added"}</p>
       <p className="eb mt-5">{member.role}</p>
       <p className="cm mt-3 text-sm leading-6">{member.bio}</p>
-    </article>
+    </SurfaceCard>
   );
 }
 
@@ -68,38 +69,34 @@ export default async function AboutPage() {
   const team = await getCoreTeam();
 
   return (
-    <>
-      <header className="relative overflow-hidden border-b border-[var(--bd)] bgp px-5 pb-16 pt-14 sm:px-8 sm:pb-20 sm:pt-20 lg:px-12">
-        <Muggu className="sp pointer-events-none absolute -right-20 -top-20 w-80 text-[var(--gd)] opacity-20 sm:right-8 sm:top-4 sm:w-[25rem]" />
-        <div className="relative z-10 mx-auto max-w-7xl">
-          <p className="eb">
-            <span className="te mr-2 leading-[1.6] tracking-normal">మా గురించి</span> • Our
-            Story
-          </p>
-          <h1 className="serif mt-5 max-w-4xl text-[clamp(2.8rem,7vw,5.8rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
-            A little piece of home, made together.
-          </h1>
-          <nav aria-label="About page sections" className="mt-9 flex flex-wrap gap-3">
-            {[
-              ["Our Story", "#story"],
-              ["Core Team", "#team"],
-              ["Contact", "#contact"],
-            ].map(([label, href]) => (
-              <Link className="btn bo px-4 py-2.5 text-sm" href={href} key={href}>
-                {label} <ArrowDownRight aria-hidden="true" size={15} />
-              </Link>
-            ))}
-          </nav>
+    <main>
+      <section className="bg-bg px-5 pb-8 pt-12 sm:px-8 sm:pt-16 lg:px-12">
+        <div className="mx-auto max-w-7xl">
+          <PageHeader
+            eyebrow="Our story"
+            title="A little piece of home, made together."
+            description="Meet the students and faculty who help Telugu traditions and campus life come together at IIT Mandi."
+            actions={
+              <nav aria-label="About page sections" className="flex flex-wrap gap-3">
+                {[
+                  ["Our Story", "#story"],
+                  ["Core Team", "#team"],
+                  ["Contact", "#contact"],
+                ].map(([label, href]) => (
+                  <Link className="btn bo px-4 py-2.5 text-sm" href={href} key={href}>
+                    {label}
+                  </Link>
+                ))}
+              </nav>
+            }
+          />
         </div>
-      </header>
+      </section>
 
-      <section id="story" className="bgp scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
+      <section id="story" className="scroll-mt-24 bg-bg px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1fr_0.72fr] lg:gap-20">
           <div>
-            <p className="eb">
-              <span className="te mr-2 leading-[1.6] tracking-normal">మా గురించి</span> • Our
-              Story
-            </p>
+            <p className="eb">Our story</p>
             <h2 className="serif mt-4 max-w-3xl text-4xl font-semibold leading-tight tracking-[-0.03em] sm:text-5xl">
               Traditions travel with us. So does the feeling of belonging.
             </h2>
@@ -119,10 +116,9 @@ export default async function AboutPage() {
               </p>
             </div>
           </div>
-          <aside className="relative overflow-hidden border border-[var(--bd)] bg-[var(--sf)] p-6 sm:p-8">
-            <Muggu className="sp pointer-events-none absolute -right-16 -top-14 w-56 text-[var(--gd)] opacity-20" />
-            <p className="eb relative z-10">A few things that make us</p>
-            <dl className="relative z-10 mt-6 divide-y divide-[var(--bd)]">
+          <SurfaceCard as="aside" tone="sand">
+            <h3 className="eb">A few things that make us</h3>
+            <dl className="mt-6 divide-y divide-border">
               {[
                 ["Campus", "Kamand Valley"],
                 ["Structure", "Flat 1st–4th Year Collective"],
@@ -134,20 +130,17 @@ export default async function AboutPage() {
                 </div>
               ))}
             </dl>
-          </aside>
+          </SurfaceCard>
         </div>
       </section>
 
       <section
         id="team"
-        className="bgs scroll-mt-24 border-y border-[var(--bd)] px-5 py-20 sm:px-8 sm:py-28 lg:px-12"
+        className="scroll-mt-24 border-y border-border bg-surface px-5 py-16 sm:px-8 sm:py-24 lg:px-12"
       >
         <div className="mx-auto max-w-7xl">
           <div className="mb-12 max-w-3xl">
-            <p className="eb">
-              <span className="te mr-2 leading-[1.6] tracking-normal">మన కుటుంబం</span> •
-              Across cohorts
-            </p>
+            <p className="eb">Across cohorts</p>
             <h2 className="serif mt-4 text-4xl font-semibold leading-tight tracking-[-0.03em] sm:text-5xl">
               One community, many hands.
             </h2>
@@ -184,7 +177,7 @@ export default async function AboutPage() {
         </div>
       </section>
 
-      <section id="contact" className="bgp scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
+      <section id="contact" className="scroll-mt-24 bg-bg px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="mx-auto max-w-7xl">
           <div className="mb-10 max-w-2xl">
             <p className="eb">Stay connected</p>
@@ -192,26 +185,26 @@ export default async function AboutPage() {
               There is always room at the table.
             </h2>
           </div>
-          <div className="grid overflow-hidden border border-[var(--bd)] md:grid-cols-2">
-            <div className="bg-[var(--ac)] p-7 text-[#FAF6F0] sm:p-10">
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#F0C27B]">
+          <div className="grid gap-4 md:grid-cols-2">
+            <SurfaceCard tone="inverse" className="p-7 sm:p-10">
+              <p className="eb-inverse text-xs font-semibold uppercase tracking-[0.2em]">
                 Follow along
               </p>
               <h3 className="serif mt-4 text-3xl font-semibold">Find us on Instagram</h3>
-              <p className="mt-3 max-w-md leading-7 text-white/80">
+              <p className="mt-3 max-w-md leading-7 text-on-inverse/80">
                 See community updates, festival moments, and the next chance to
                 get together.
               </p>
               <a
-                className="btn mt-7 border-[#FAF6F0] text-[#FAF6F0] hover:shadow-[4px_4px_0_var(--gd)]"
+                className="btn bi mt-7"
                 href={site.urls.instagram}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 Visit Instagram <ArrowUpRight aria-hidden="true" size={17} />
               </a>
-            </div>
-            <div className="bg-[var(--sf)] p-7 sm:p-10">
+            </SurfaceCard>
+            <SurfaceCard tone="sand" className="p-7 sm:p-10">
               <p className="eb">Telugu Community · IIT Mandi</p>
               <h3 className="serif mt-4 text-3xl font-semibold">Kamand is home, too.</h3>
               <p className="cm mt-3 flex items-start gap-2 leading-7">
@@ -221,10 +214,10 @@ export default async function AboutPage() {
               <Link className="btn bp mt-7" href="/community#feedback">
                 Share feedback <ArrowUpRight aria-hidden="true" size={17} />
               </Link>
-            </div>
+            </SurfaceCard>
           </div>
         </div>
       </section>
-    </>
+    </main>
   );
 }

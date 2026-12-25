@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { siteConfig } from "@/config/site";
 import { useDemoState, useHydrated } from "@/lib/demo/store";
 import {
@@ -15,7 +18,6 @@ import { can } from "@/lib/demo/permissions";
 import { useViewer } from "@/lib/demo/viewer";
 import { graphemeLength } from "@/lib/grapheme";
 import type { ComplaintTarget } from "@/lib/types";
-import Muggu from "@/components/ui/Muggu";
 
 const targets: { value: ComplaintTarget; label: string }[] = [
   { value: "event_or_festival", label: "Event or festival" },
@@ -32,13 +34,275 @@ function TurnstilePlaceholder() {
   return (
     <div
       aria-label="Verification placeholder"
-      className="flex min-h-16 items-center gap-3 border border-dashed border-[var(--bd)] bg-[var(--sf)] px-4 py-3 text-sm text-[var(--mu)]"
+      className="flex min-h-16 items-center gap-3 border border-dashed border-border bg-surface px-4 py-3 text-sm text-muted"
     >
-      <span aria-hidden="true" className="flex size-6 items-center justify-center border border-[var(--gd)] text-[var(--ac)]">
+      <span
+        aria-hidden="true"
+        className="flex size-6 items-center justify-center border border-gold text-accent"
+      >
         ✓
       </span>
       Verification (Cloudflare Turnstile) — placeholder
     </div>
+  );
+}
+
+function ComplaintRail({
+  canConfidential,
+  anonymous,
+  setAnonymous,
+  target,
+  setTarget,
+  body,
+  setBody,
+  characterCount,
+  complaintError,
+  caseCode,
+  copied,
+  setCopied,
+  setComplaintError,
+  caseCodeInput,
+  setCaseCodeInput,
+  checkedStatus,
+  checkMessage,
+  onComplaintSubmit,
+  onCaseCodeCheck,
+}: {
+  canConfidential: boolean;
+  anonymous: boolean;
+  setAnonymous: (value: boolean) => void;
+  target: ComplaintTarget;
+  setTarget: (value: ComplaintTarget) => void;
+  body: string;
+  setBody: (value: string) => void;
+  characterCount: number;
+  complaintError: string;
+  caseCode: string | null;
+  copied: boolean;
+  setCopied: (value: boolean) => void;
+  setComplaintError: (value: string) => void;
+  caseCodeInput: string;
+  setCaseCodeInput: (value: string) => void;
+  checkedStatus: string | null;
+  checkMessage: string;
+  onComplaintSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onCaseCodeCheck: (event: FormEvent<HTMLFormElement>) => void;
+}) {
+  return (
+    <aside
+      id="feedback"
+      aria-labelledby="feedback-heading"
+      className="scroll-mt-24 lg:sticky lg:top-24 lg:self-start"
+    >
+      <SurfaceCard className="p-5 sm:p-6">
+        <p className="eb">A confidential channel</p>
+        <h2
+          id="feedback-heading"
+          className="serif mt-3 text-3xl font-semibold leading-tight"
+        >
+          Help us make this community better.
+        </h2>
+        <p className="cm mt-4 text-sm leading-6">
+          Share a concern with the right people. Complaint text is never emailed
+          or sent to WhatsApp.
+        </p>
+        {canConfidential ? (
+          <p className="cm mt-3 text-sm leading-6">
+            Confidential complaints are visible to the core team admins.
+          </p>
+        ) : (
+          <p className="cm mt-3 text-sm leading-6">
+            Guests can submit anonymously. Sign in as a student for confidential
+            complaints.
+          </p>
+        )}
+
+        {caseCode ? (
+          <div
+            className="mt-5 border-l-4 border-gold-text bg-gold-soft p-4 sm:p-5"
+            role="status"
+          >
+            <p className="eb">Complaint received</p>
+            <h3 className="serif mt-2 text-xl font-semibold">
+              Save this one-time case code
+            </h3>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <code className="min-w-0 max-w-full break-all border border-border bg-bg px-3 py-3 text-base font-semibold tracking-[0.12em]">
+                {caseCode}
+              </code>
+              <button
+                className="btn bo min-h-11 px-4 py-2"
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(caseCode);
+                    setCopied(true);
+                    setComplaintError("");
+                  } catch {
+                    setComplaintError(
+                      "The case code could not be copied. Please copy it manually.",
+                    );
+                  }
+                }}
+              >
+                {copied ? (
+                  <Check aria-hidden="true" size={17} />
+                ) : (
+                  <Copy aria-hidden="true" size={17} />
+                )}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
+            <p className="mt-4 text-sm font-semibold text-accent">
+              This code cannot be shown again. Keep it somewhere safe.
+            </p>
+            {complaintError && (
+              <p className="mt-2 text-sm text-accent" role="alert">
+                {complaintError}
+              </p>
+            )}
+          </div>
+        ) : (
+          <form className="mt-5 space-y-4" onSubmit={onComplaintSubmit}>
+            <div className="space-y-2 border-b border-border pb-4">
+              <p className="text-sm font-semibold">Complaint channel</p>
+              {canConfidential ? (
+                <p className="text-sm leading-6 text-muted">
+                  <strong className="text-text">Confidential</strong> · Visible
+                  to the core team admins
+                </p>
+              ) : (
+                <p className="text-sm text-muted">Anonymous submissions only</p>
+              )}
+              <label className="flex min-h-11 items-center gap-3 font-medium">
+                <Checkbox
+                  checked={anonymous}
+                  disabled={!canConfidential}
+                  onChange={(event) => setAnonymous(event.target.checked)}
+                />
+                <span>Submit anonymously</span>
+              </label>
+            </div>
+
+            {anonymous && (
+              <div className="space-y-3">
+                <Notice tone="info">
+                  <p>
+                    Our database stores no user ID, session or IP with this
+                    complaint · date only.
+                  </p>
+                  <p className="mt-2 text-xs leading-5 text-muted">
+                    Our hosting provider may keep standard server logs that we
+                    don&apos;t control.
+                  </p>
+                </Notice>
+                <TurnstilePlaceholder />
+              </div>
+            )}
+
+            <Field label="Who is this about?">
+              <Select
+                value={target}
+                onChange={(event) =>
+                  setTarget(event.target.value as ComplaintTarget)
+                }
+              >
+                {targets.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+
+            {target === "core_member" && (
+              <Notice tone="warning">
+                Routed directly to the Faculty Advisor (hidden from student core
+                admins)
+              </Notice>
+            )}
+
+            <Field
+              label="What would you like us to know?"
+              htmlFor="complaint-body"
+            >
+              <Textarea
+                id="complaint-body"
+                value={body}
+                onChange={(event) => setBody(event.target.value)}
+                rows={5}
+                className="resize-y leading-7"
+                aria-describedby="complaint-counter complaint-note"
+                required
+              />
+            </Field>
+            <div className="space-y-1 text-sm">
+              <p
+                id="complaint-counter"
+                aria-live="polite"
+                className={
+                  characterCount < 20 || characterCount > 3000
+                    ? "text-accent"
+                    : "text-muted"
+                }
+              >
+                {characterCount} / 3000 grapheme clusters (minimum 20)
+              </p>
+              <p id="complaint-note" className="cm leading-5">
+                Complaint text is never emailed or sent to WhatsApp.
+              </p>
+            </div>
+
+            {complaintError && (
+              <p className="text-sm text-accent" role="alert">
+                {complaintError}
+              </p>
+            )}
+            <button
+              className="btn bp w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              type="submit"
+              disabled={characterCount < 20 || characterCount > 3000}
+            >
+              Send complaint <ArrowUpRight aria-hidden="true" size={17} />
+            </button>
+          </form>
+        )}
+
+        <form
+          className="mt-6 border-t border-border pt-5"
+          onSubmit={onCaseCodeCheck}
+        >
+          <Field label="Check a case code" htmlFor="case-code">
+            <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+              <Input
+                id="case-code"
+                value={caseCodeInput}
+                onChange={(event) => setCaseCodeInput(event.target.value)}
+                autoComplete="off"
+                placeholder="Enter your one-time code"
+                required
+              />
+              <button className="btn bo px-4 py-2" type="submit">
+                Check status
+              </button>
+            </div>
+          </Field>
+          {checkedStatus && (
+            <p
+              className="mt-3 font-semibold uppercase text-accent"
+              role="status"
+            >
+              {checkedStatus}
+            </p>
+          )}
+          {checkMessage && (
+            <p className="mt-3 text-sm text-muted" role="status">
+              {checkMessage}
+            </p>
+          )}
+        </form>
+      </SurfaceCard>
+    </aside>
   );
 }
 
@@ -67,9 +331,10 @@ export default function CommunityExperience({
     ? state.communityMembers.filter((member) => member.leftAt === null).length
     : initialMemberCount;
   const isMember = Boolean(
-    viewer.id && state.communityMembers.some(
-      (member) => member.userId === viewer.id && member.leftAt === null,
-    ),
+    viewer.id &&
+      state.communityMembers.some(
+        (member) => member.userId === viewer.id && member.leftAt === null,
+      ),
   );
 
   async function handleComplaintSubmit(event: FormEvent<HTMLFormElement>) {
@@ -113,210 +378,121 @@ export default function CommunityExperience({
     const result = isMember
       ? leaveCommunity(actionContext(viewer))
       : joinCommunity(actionContext(viewer));
-    setCommunityMessage(result.ok ? (isMember ? "You have left the community." : "You have joined the community.") : result.message);
+    setCommunityMessage(
+      result.ok
+        ? isMember
+          ? "You have left the community."
+          : "You have joined the community."
+        : result.message,
+    );
   }
 
   return (
-    <>
-      <section className="bgp px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
-        <div className="mx-auto max-w-7xl">
-          <div className={`grid gap-5 ${siteConfig.features.alumniDirectory ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
-            <article className="relative flex min-h-80 flex-col overflow-hidden border border-[var(--bd)] bg-[var(--ac)] p-7 text-[#FAF6F0] sm:p-9">
-              <Muggu className="sp pointer-events-none absolute -right-20 -top-20 w-64 text-[#D98A1F]/40" />
-              <p className="eb relative z-10 text-[#F0C27B]">A warm start at IIT Mandi</p>
-              <h2 className="serif relative z-10 mt-4 text-3xl font-semibold leading-tight">
+    <section className="bg-bg px-5 py-8 sm:px-8 sm:py-12 lg:px-12">
+      <div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-12 lg:gap-10">
+        <div className="lg:col-span-8">
+          <div className="grid gap-4 md:grid-cols-2">
+            <SurfaceCard
+              tone="inverse"
+              className="flex min-h-72 flex-col p-6 sm:p-8"
+            >
+              <p className="eb-inverse">A warm start at IIT Mandi</p>
+              <h2 className="serif mt-4 text-3xl font-semibold leading-tight">
                 New campus, new chapter. Find your footing together.
               </h2>
-              <p className="relative z-10 mt-4 leading-7 text-white/80">
-                Practical notes for students and parents arriving from Telangana and Andhra Pradesh.
+              <p className="mt-4 leading-7 text-on-inverse/80">
+                Practical notes for students and parents arriving from
+                Telangana and Andhra Pradesh.
               </p>
-              <Link className="btn mt-auto w-fit border-[#FAF6F0] text-[#FAF6F0]" href="/community/freshers-guide">
-                Freshers&apos; Guide <ArrowUpRight aria-hidden="true" size={17} />
+              <Link className="btn bi mt-auto w-fit" href="/community/freshers-guide">
+                Freshers&apos; Guide{" "}
+                <ArrowUpRight aria-hidden="true" size={17} />
               </Link>
-            </article>
+            </SurfaceCard>
 
             {siteConfig.features.alumniDirectory && (
-              <article className="flex min-h-80 flex-col border border-[var(--bd)] bg-[var(--sf)] p-7 sm:p-9">
+              <SurfaceCard
+                as="article"
+                tone="sand"
+                className="flex min-h-72 flex-col p-6 sm:p-8"
+              >
                 <p className="eb">Across batches</p>
                 <h2 className="serif mt-4 text-3xl font-semibold leading-tight">
                   Experience travels forward.
                 </h2>
                 <p className="cm mt-4 leading-7">
-                  Find approved alumni who are open to sharing guidance on studies, careers, and what comes next.
+                  Find approved alumni who are open to sharing guidance on
+                  studies, careers, and what comes next.
                 </p>
-                <Link className="btn bo mt-auto w-fit" href="/community/alumni">
-                  Explore the Alumni Directory <ArrowUpRight aria-hidden="true" size={17} />
+                <Link
+                  className="btn bo mt-auto w-fit"
+                  href="/community/alumni"
+                >
+                  Explore the Alumni Directory{" "}
+                  <ArrowUpRight aria-hidden="true" size={17} />
                 </Link>
-              </article>
+              </SurfaceCard>
             )}
 
-            <article className="flex min-h-80 flex-col border border-[var(--bd)] bgp p-7 sm:p-9">
-              <p className="eb"><span className="te mr-2 leading-[1.6] tracking-normal">మన కుటుంబం</span> • Stay connected</p>
+            <SurfaceCard
+              as="article"
+              className="flex min-h-72 flex-col p-6 sm:p-8"
+            >
+              <p className="eb">Stay connected</p>
               <h2 className="serif mt-4 text-3xl font-semibold leading-tight">
                 A community shaped by all of us.
               </h2>
               <p className="cm mt-4 leading-7">
-                <strong className="text-[var(--tx)]">{memberCount}</strong> {memberCount === 1 ? "student has" : "students have"} joined the community.
+                <strong className="text-text">{memberCount}</strong>{" "}
+                {memberCount === 1 ? "student has" : "students have"} joined
+                the community.
               </p>
               {viewer.role === "student" || viewer.role === "admin" ? (
-                <button className="btn bp mt-auto w-fit" type="button" onClick={toggleMembership}>
+                <button
+                  className="btn bp mt-auto w-fit"
+                  type="button"
+                  onClick={toggleMembership}
+                >
                   {isMember ? "Leave Community" : "Join Community"}
                 </button>
               ) : (
-                <p className="mt-auto min-h-11 pt-3 font-semibold text-[var(--ac)]">
+                <p className="mt-auto min-h-11 pt-3 font-semibold text-accent">
                   Sign in to join
                 </p>
               )}
-              {communityMessage && <p className="mt-3 text-sm text-[var(--mu)]" role="status">{communityMessage}</p>}
-            </article>
-          </div>
-        </div>
-      </section>
-
-      <section
-        id="feedback"
-        className="bgs scroll-mt-24 border-y border-[var(--bd)] px-5 py-16 sm:px-8 sm:py-24 lg:px-12"
-      >
-        <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[0.7fr_1.3fr] lg:gap-20">
-          <div>
-            <p className="eb"><span className="te mr-2 leading-[1.6] tracking-normal">మన మాట</span> • A confidential channel</p>
-            <h2 className="serif mt-4 text-4xl font-semibold leading-tight tracking-[-0.03em] sm:text-5xl">
-              Help us make this community better.
-            </h2>
-            <p className="cm mt-5 leading-7">
-              Share a concern with the right people. Complaint text is never emailed or sent to WhatsApp.
-            </p>
-            <p className="cm mt-4 text-sm leading-6">
-              {canConfidential
-                ? "Confidential complaints are visible to the core team admins."
-                : "Guests can submit anonymously. Sign in as a student for confidential complaints."}
-            </p>
-          </div>
-
-          <div className="border border-[var(--bd)] bgp p-6 sm:p-9">
-            {caseCode ? (
-              <div className="border-l-4 border-[var(--gd)] bg-[var(--sf)] p-5 sm:p-7" role="status">
-                <p className="eb">Complaint received</p>
-                <h3 className="serif mt-2 text-2xl font-semibold">Save this one-time case code</h3>
-                <div className="mt-5 flex flex-wrap items-center gap-3">
-                  <code className="border border-[var(--bd)] bgp px-4 py-3 text-lg font-semibold tracking-[0.12em]">{caseCode}</code>
-                  <button
-                    className="btn bo min-h-11 px-4 py-2"
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(caseCode);
-                        setCopied(true);
-                        setComplaintError("");
-                      } catch {
-                        setComplaintError("The case code could not be copied. Please copy it manually.");
-                      }
-                    }}
-                  >
-                    {copied ? <Check aria-hidden="true" size={17} /> : <Copy aria-hidden="true" size={17} />}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                </div>
-                <p className="mt-4 text-sm font-semibold text-[var(--ac)]">
-                  This code cannot be shown again. Keep it somewhere safe.
+              {communityMessage && (
+                <p className="mt-3 text-sm text-muted" role="status">
+                  {communityMessage}
                 </p>
-                {complaintError && <p className="mt-2 text-sm text-[var(--ac)]" role="alert">{complaintError}</p>}
-              </div>
-            ) : (
-              <form className="space-y-5" onSubmit={handleComplaintSubmit}>
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--bd)] pb-4">
-                  <span className="font-semibold">Complaint channel</span>
-                  {canConfidential ? (
-                    <span className="text-sm text-[var(--mu)]"><strong className="text-[var(--tx)]">Confidential</strong> · Visible to the core team admins</span>
-                  ) : (
-                    <span className="text-sm text-[var(--mu)]">Anonymous submissions only</span>
-                  )}
-                </div>
-                <label className="flex min-h-11 items-center gap-3 font-medium">
-                  <input
-                    type="checkbox"
-                    checked={isAnonymous}
-                    disabled={!canConfidential}
-                    onChange={(event) => setAnonymous(event.target.checked)}
-                    className="size-5 accent-[var(--ac)]"
-                  />
-                  <span>Anonymous</span>
-                </label>
-
-                {isAnonymous && (
-                  <div className="space-y-3">
-                    <p className="text-sm leading-6">Our database stores no user ID, session or IP with this complaint · date only.</p>
-                    <p className="cm text-xs leading-5">Our hosting provider may keep standard server logs that we don&apos;t control.</p>
-                    <TurnstilePlaceholder />
-                  </div>
-                )}
-
-                <label className="block text-sm font-semibold">
-                  Who is this about?
-                  <select
-                    className="mt-2 min-h-11 w-full border border-[var(--bd)] bgp px-3 text-base font-normal"
-                    value={target}
-                    onChange={(event) => setTarget(event.target.value as ComplaintTarget)}
-                  >
-                    {targets.map((option) => (
-                      <option key={option.value} value={option.value}>{option.label}</option>
-                    ))}
-                  </select>
-                </label>
-                {target === "core_member" && (
-                  <p className="border-l-4 border-[var(--ac)] bg-[var(--sf)] px-4 py-3 text-sm leading-6">
-                    Routed directly to the Faculty Advisor (hidden from student core admins)
-                  </p>
-                )}
-
-                <label className="block text-sm font-semibold" htmlFor="complaint-body">
-                  What would you like us to know?
-                  <textarea
-                    id="complaint-body"
-                    value={body}
-                    onChange={(event) => setBody(event.target.value)}
-                    rows={6}
-                    className="mt-2 block w-full resize-y border border-[var(--bd)] bgp px-3 py-3 text-base font-normal leading-7 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gd)]"
-                    aria-describedby="complaint-counter complaint-note"
-                    required
-                  />
-                </label>
-                <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
-                  <p id="complaint-counter" aria-live="polite" className={characterCount < 20 || characterCount > 3000 ? "text-[var(--ac)]" : "text-[var(--mu)]"}>
-                    {characterCount} / 3000 grapheme clusters (minimum 20)
-                  </p>
-                  <p id="complaint-note" className="cm">Complaint text is never emailed or sent to WhatsApp.</p>
-                </div>
-
-                {complaintError && <p className="text-sm text-[var(--ac)]" role="alert">{complaintError}</p>}
-                <button className="btn bp min-h-11 disabled:cursor-not-allowed disabled:opacity-50" type="submit" disabled={characterCount < 20 || characterCount > 3000}>
-                  Send complaint <ArrowUpRight aria-hidden="true" size={17} />
-                </button>
-              </form>
-            )}
-
-            <form className="mt-8 border-t border-[var(--bd)] pt-6" onSubmit={handleCaseCodeCheck}>
-              <label className="block text-sm font-semibold" htmlFor="case-code">
-                Check a case code
-                <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                  <input
-                    id="case-code"
-                    value={caseCodeInput}
-                    onChange={(event) => setCaseCodeInput(event.target.value)}
-                    autoComplete="off"
-                    className="min-h-11 min-w-0 flex-1 border border-[var(--bd)] bgp px-3 text-base font-normal"
-                    placeholder="Enter your one-time code"
-                    required
-                  />
-                  <button className="btn bo min-h-11 px-4 py-2" type="submit">Check status</button>
-                </div>
-              </label>
-              {checkedStatus && <p className="mt-3 font-semibold uppercase text-[var(--ac)]" role="status">{checkedStatus}</p>}
-              {checkMessage && <p className="mt-3 text-sm text-[var(--mu)]" role="status">{checkMessage}</p>}
-            </form>
+              )}
+            </SurfaceCard>
           </div>
         </div>
-      </section>
-    </>
+
+        <div className="lg:col-span-4">
+          <ComplaintRail
+            canConfidential={canConfidential}
+            anonymous={isAnonymous}
+            setAnonymous={setAnonymous}
+            target={target}
+            setTarget={setTarget}
+            body={body}
+            setBody={setBody}
+            characterCount={characterCount}
+            complaintError={complaintError}
+            caseCode={caseCode}
+            copied={copied}
+            setCopied={setCopied}
+            setComplaintError={setComplaintError}
+            caseCodeInput={caseCodeInput}
+            setCaseCodeInput={setCaseCodeInput}
+            checkedStatus={checkedStatus}
+            checkMessage={checkMessage}
+            onComplaintSubmit={handleComplaintSubmit}
+            onCaseCodeCheck={handleCaseCodeCheck}
+          />
+        </div>
+      </div>
+    </section>
   );
 }
