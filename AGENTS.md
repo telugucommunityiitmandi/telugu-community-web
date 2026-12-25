@@ -22,10 +22,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 - **Purpose:** Public-facing, student-run website for the Telugu cultural community at IIT Mandi (Kamand, Himachal Pradesh).
 - **Phase 1 Scope:** Frontend ONLY, backed by a clean mock data layer (`src/lib/mock-data.ts` accessed through `src/lib/data.ts`) so Phase 2 can swap in Neon Postgres + Drizzle ORM + Better Auth without rewriting UI components.
 - **Zero-Cost & Low-Maintenance Rules:**
-  - NO 3D/WebGL, NO video backgrounds, NO heavy third-party UI libraries (no MUI/Chakra). Use Tailwind CSS + `lucide-react` + `lenis`.
+  - NO 3D/WebGL, NO video backgrounds, NO heavy third-party UI libraries (no MUI/Chakra). Use Tailwind CSS + `lucide-react` + native smooth scroll.
   - NO payment gateways, NO payment screenshot uploads. Paid events simply link out to an external Google Form URL (`registrationUrl`) with a short `feeText` label (e.g., `"₹150 via Google Form"` or `"Free"`).
-  - NO Sign In / Login button in the top navigation bar. The entire public site is open to incoming freshers, parents, and alumni. Place only a quiet `Admin` link in the footer pointing to `/admin`.
-  - Keep the community name (`"Telugu Community"`) and all external links centralized in `src/config/site.ts` so future batches can rename or update links in one place.
+  - Keep the public site open to incoming freshers, parents, and alumni. The shell uses a quiet `Sign in` button for guests, a viewer-backed account menu for signed-in users, and a quiet footer `Admin` link pointing to `/admin`.
+  - Keep the community name and all external links centralized in `src/config/site.ts` so future batches can rename or update links in one place.
 
 ## 2. Exact Design System (Do Not Deviate)
 
@@ -81,14 +81,13 @@ src/
 │   └── data.ts                 # Async data getters (reads mock-data now; Neon/Drizzle in Phase 2)
 ├── components/
 │   ├── layout/
-│   │   ├── Navbar.tsx          # Sticky blurred header, desktop dropdowns, mobile drawer (NO login button)
-│   │   ├── Footer.tsx          # Multi-column links, giant Telugu watermark, subtle Admin link
-│   │   └── SmoothScroll.tsx    # Lightweight Lenis wrapper (respects prefers-reduced-motion)
+│   │   ├── Navbar.tsx          # Sticky blurred header, desktop dropdowns, mobile drawer, account controls
+│   │   ├── Footer.tsx          # Multi-column inverse links, decorative wordmark, subtle Admin link
 │   └── ui/
 │       ├── Muggu.tsx           # Signature geometric SVG pattern
 │       └── Reveal.tsx          # IntersectionObserver scroll-reveal wrapper
 └── app/
-    ├── layout.tsx              # Fonts, metadata, Navbar, SmoothScroll, Footer
+    ├── layout.tsx              # Fonts, metadata, Navbar, Footer
     ├── globals.css             # Theme CSS variables, editorial classes, keyframes
     ├── page.tsx                # Exact editorial landing page
     ├── events/page.tsx         # Upcoming (#upcoming), Past & Gallery (#past), Semester Calendar (#calendar)
@@ -100,7 +99,7 @@ src/
 
 ## 4. Coding Standards
 - Strict TypeScript (`no explicit any`). Use Next.js `<Link>` for internal navigation and `target="_blank" rel="noopener noreferrer"` for external Google Forms / Instagram / Photo Archive links.
-- Keep pages as Server Components where possible; isolate interactivity (`Navbar`, `Reveal`, `SmoothScroll`, event category filter tabs, Freshers' Guide tabs/accordions) into small `'use client'` components.
+- Keep pages as Server Components where possible; isolate interactivity (`Navbar`, `Reveal`, event category filter tabs, Freshers' Guide tabs/accordions) into small `'use client'` components.
 - Never invent broken external image URLs. Use the stylized warm editorial poster frames + Muggu patterns wherever real campus photos aren't provided yet, while supporting optional `coverImageUrl` fields so real photos drop in effortlessly later.
 - After finishing any prompt, run `npm run build` (or `npx tsc --noEmit`) to verify zero TypeScript or build errors before reporting done.
 
@@ -212,7 +211,7 @@ Never allow a deactivate / remove / demote that leaves fewer than **2 active adm
 
 ## 12. UI quality bar
 - Mobile-first, tap targets ≥ 44px, visible focus rings, ARIA tablist pattern for tabs, focus trap + Escape for modals.
-- Add `data-lenis-prevent` to modals, popovers, dropdowns and any scrollable table. Disable Lenis on `/admin`.
+- Use native smooth scrolling with `scroll-padding-top` for the sticky header.
 - Respect `prefers-reduced-motion` for all new animation.
 - Admin tables: sticky header, search, horizontal scroll container on small screens; no page-level sideways scroll.
 
@@ -222,7 +221,7 @@ Never allow a deactivate / remove / demote that leaves fewer than **2 active adm
 
 # v2 UI Elevation Rules
 
-Scope for v2: CSS, a shared UI kit, shell/page composition, `site.ts`, `layout.tsx`, Telugu strings in `mock-data.ts`, and small seam files. **Do not edit** `src/lib/demo/**`, `src/lib/types.ts`, or any route path/anchor. Where this section conflicts with earlier UI rules (Lenis, theme, data-lenis-prevent), this section wins.
+Scope for v2: CSS, a shared UI kit, shell/page composition, `site.ts`, `layout.tsx`, Telugu strings in `mock-data.ts`, and small seam files. **Do not edit** `src/lib/demo/**`, `src/lib/types.ts`, or any route path/anchor. Where this section conflicts with earlier UI rules (scroll behavior, theme), this section wins.
 
 ## 1. Light-only
 No `prefers-color-scheme` or `[data-theme]` blocks anywhere. `:root { color-scheme: light }`. Export `viewport = { colorScheme: "light" }` from `layout.tsx` (Next renders the meta tag).
@@ -254,7 +253,7 @@ Utility names: `text-gold-text`, `bg-gold-soft`, `border-border-strong`, `text-o
 - Subtitles render `festival.name.te` / `event.title.te` only when present. Never invent Telugu, never use a Telugu word as a stand-in for a section label.
 
 ## 5. Motion and Muggu
-No Lenis (package, provider and every `data-lenis-prevent` are deleted). Native smooth scroll with `scroll-padding-top` for the sticky header; all motion respects `prefers-reduced-motion`. **Muggu appears in exactly 3 places**: the Home hero poster (slow spin), a faint static texture on the Freshers' band, and `EmptyState`. Remove `.fl` (float), moments hover-zoom, banner spin and the overlapping hero badge. Reveal-on-scroll must be opt-in (content visible by default; JS marks elements as pending), so a failed or slow hydration never leaves content invisible.
+Use native smooth scroll with `scroll-padding-top` for the sticky header; all motion respects `prefers-reduced-motion`. **Muggu appears in exactly 3 places**: the Home hero poster (slow spin), a faint static texture on the Freshers' band, and `EmptyState`. Remove `.fl` (float), moments hover-zoom, banner spin and the overlapping hero badge. Reveal-on-scroll must be opt-in (content visible by default; JS marks elements as pending), so a failed or slow hydration never leaves content invisible.
 
 ## 6. Seams (Phase 2 swaps these, nothing else)
 Components under `src/components/**` must not import `@/lib/demo/**`, except: `DemoToolbar.tsx`, `DemoToolbarLoader.tsx`, and the legacy interactive islands/admin files that already use the demo store. Anything new reads the viewer and live events only through:
@@ -271,4 +270,4 @@ No `cookies()`, `headers()`, `searchParams` or `new Date()` in `layout.tsx`, `pa
 `PageHeader({ eyebrow?, title, titleTe?, description?, actions? })`, `SurfaceCard({ tone?: "plain"|"sand"|"inverse", as?, className? })`, `Notice({ tone, title?, children })`, `StatusBadge({ status, chip? })`, `Tabs({ tabs, value, onChange, label })` (ARIA tablist, underline style, arrow-key navigation), `Modal` and `Drawer` (one shared `useFocusTrap`, Escape closes, focus returns, body scroll lock, `role="dialog"`, `aria-modal`), `Field` + `Input`/`Select`/`Textarea`/`Checkbox` (borders `--bd-strong`, errors via `aria-describedby`), `EmptyState({ title, description?, action? })` (uses Muggu), `DateTile({ iso })`, `PosterTile({ title, titleTe?, meta?, href?, tone? })`, `Te`. Pure helpers: `lib/labels.ts` (all human labels and `ordinal()`), `lib/featured.ts` (`pickFeatured(events, now)`).
 
 ## 10. Definition of done
-`npx tsc --noEmit`, `npm run lint`, `npm run build` pass with no new warnings. `grep -R "lenis" src package.json` returns nothing after Prompt 2. `grep -R "lib/demo" src/components/layout src/components/ui` returns nothing. Never run `vercel`.
+`npx tsc --noEmit`, `npm run lint`, `npm run build` pass with no new warnings. Native smooth scroll uses browser behavior and `scroll-padding-top` for the sticky header. Only `DemoToolbar.tsx` and `DemoToolbarLoader.tsx` in `src/components/layout` may reference `lib/demo`; `src/components/ui` has no such imports. Never run `vercel`.

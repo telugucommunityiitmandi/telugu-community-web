@@ -88,7 +88,6 @@ function AlumniOptInModal({ onClose, onSubmitted }: { onClose: () => void; onSub
         role="dialog"
         aria-modal="true"
         aria-labelledby="alumni-opt-in-title"
-        data-lenis-prevent
         onKeyDown={handleDialogKeyDown}
         className="max-h-[90vh] w-full max-w-2xl overflow-y-auto border border-[var(--bd)] bgp p-6 shadow-2xl sm:p-9"
       >

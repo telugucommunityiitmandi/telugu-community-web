@@ -144,7 +144,7 @@ const inputClass = "mt-1 min-h-11 w-full border border-[var(--bd)] bg-[var(--bg)
 const buttonClass = "inline-flex min-h-11 items-center justify-center border border-[var(--bd)] px-3 text-sm font-semibold hover:border-[var(--ac)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ac)] disabled:cursor-not-allowed disabled:opacity-50";
 
 function DataTable({ children, label }: { children: ReactNode; label: string }) {
-  return <div role="region" tabIndex={0} data-lenis-prevent className="mt-4 max-w-full overflow-x-auto border border-[var(--bd)]" aria-label={label}>{children}</div>;
+  return <div role="region" tabIndex={0} className="mt-4 max-w-full overflow-x-auto border border-[var(--bd)]" aria-label={label}>{children}</div>;
 }
 
 function TableHead({ children }: { children: ReactNode }) {
@@ -181,7 +181,7 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-3 sm:p-6" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section ref={modalRef} role="dialog" aria-modal="true" aria-label={title} data-lenis-prevent onKeyDown={trapFocus} className="max-h-[92vh] w-full max-w-4xl overflow-y-auto border border-[var(--bd)] bg-[var(--bg)] p-5 shadow-2xl sm:p-7">
+      <section ref={modalRef} role="dialog" aria-modal="true" aria-label={title} onKeyDown={trapFocus} className="max-h-[92vh] w-full max-w-4xl overflow-y-auto border border-[var(--bd)] bg-[var(--bg)] p-5 shadow-2xl sm:p-7">
         <div className="mb-5 flex items-start justify-between gap-4 border-b border-[var(--bd)] pb-4">
           <h2 className="serif text-2xl font-semibold">{title}</h2>
           <button type="button" className={buttonClass} onClick={onClose}>Close</button>
@@ -925,7 +925,7 @@ function ComplaintsTab({ viewer, editable }: { viewer: Viewer; editable: boolean
     {selected && <div className="fixed inset-0 z-[75] bg-black/40" onMouseDown={(event) => {
       if (event.target === event.currentTarget) setSelectedId("");
     }}>
-      <aside ref={drawerRef} role="dialog" aria-modal="true" aria-label="Complaint details" data-lenis-prevent onKeyDown={trapDrawerFocus} className="absolute inset-y-0 right-0 w-full max-w-xl overflow-y-auto border-l border-[var(--bd)] bg-[var(--bg)] p-5 shadow-2xl sm:p-7">
+      <aside ref={drawerRef} role="dialog" aria-modal="true" aria-label="Complaint details" onKeyDown={trapDrawerFocus} className="absolute inset-y-0 right-0 w-full max-w-xl overflow-y-auto border-l border-[var(--bd)] bg-[var(--bg)] p-5 shadow-2xl sm:p-7">
         <div className="flex items-start justify-between gap-2"><div><p className="text-xs font-semibold uppercase tracking-wide text-[var(--mu)]">{selected.channel} · {selected.target}</p><h3 className="serif mt-1 text-xl font-semibold">Complaint detail</h3></div><button className={buttonClass} type="button" onClick={() => setSelectedId("")}>Close</button></div>
         {selected.target === "core_member" && <p className="mt-3 border-l-4 border-[var(--ac)] bg-[var(--bg)] p-3 text-sm">Routed directly to the Faculty Advisor (hidden from student core admins)</p>}
         {selected.channel === "confidential" && <p className="mt-3 text-sm">From {selected.submittedBy.name} · {selected.submittedBy.email}</p>}
@@ -1060,7 +1060,7 @@ export default function AdminWorkspace() {
           <div><p className="eb">Prototype · {viewer.role === "admin" ? "Admin workspace" : "Advisor view"}</p><h1 className="serif mt-2 text-3xl font-semibold sm:text-4xl">Community operations</h1></div>
           <div className="text-sm text-[var(--mu)]">{viewer.name} · {viewer.role}</div>
         </header>
-        <div role="tablist" aria-label="Admin workspace sections" className="mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-[var(--bd)]" data-lenis-prevent>
+        <div role="tablist" aria-label="Admin workspace sections" className="mb-5 flex max-w-full gap-1 overflow-x-auto border-b border-[var(--bd)]">
           {allowedTabs.map((tab, index) => <button
             key={tab.id}
             ref={(element) => { tabRefs.current[index] = element; }}

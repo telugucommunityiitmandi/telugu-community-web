@@ -309,7 +309,7 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
         <Capacity event={event} now={now} />
       )}
       {mode === "self_teams" && myTeam ? (
-        <div className="mt-5 border border-[var(--bd)] bg-[var(--sf)] p-5" data-lenis-prevent>
+        <div className="mt-5 border border-[var(--bd)] bg-[var(--sf)] p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="eb">Your team</p>
@@ -552,7 +552,7 @@ export default function EventDetailClient({ id }: { id: string }) {
           <StatusBanner event={event} now={now} />
         </header>
         <div className="mt-7 border-b border-[var(--bd)]" role="tablist" aria-label="Event information">
-          <div className="flex gap-1 overflow-x-auto" data-lenis-prevent>
+          <div className="flex gap-1 overflow-x-auto">
             {availableTabs.map((tab) => (
               <button
                 aria-controls={`event-panel-${tab.toLowerCase()}`}

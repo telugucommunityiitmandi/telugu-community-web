@@ -330,7 +330,7 @@ export default function EventsExperience({ moments }: { moments: readonly Moment
                     <span className="text-sm text-[var(--mu)]">{archiveOpen ? "−" : "+"} {pastGroups.length} past terms</span>
                   </button>
                   {archiveOpen && (
-                    <div className="mt-4" data-lenis-prevent>
+                    <div className="mt-4">
                       {pastGroups.sort((a, b) => Date.parse(b.term.startsAt) - Date.parse(a.term.startsAt)).map(({ term, festivals: termFestivals }) => (
                         <section key={term.id}>
                           <p className="eb mb-5">{term.label}</p>
