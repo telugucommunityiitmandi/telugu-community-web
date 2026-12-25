@@ -2,15 +2,14 @@ import Link from "next/link";
 import { ArrowDownRight } from "lucide-react";
 import EventsExperience from "@/components/events/EventsExperience";
 import { Te } from "@/components/ui/Te";
-import {
-  getPastMoments,
-  getSemesterCalendar,
-} from "@/lib/data";
+import { pastMoments, publicReads, semesterCalendar } from "@/lib/data";
 
 export default async function EventsPage() {
-  const [moments, calendar] = await Promise.all([
-    getPastMoments(),
-    getSemesterCalendar(),
+  const [terms, festivals, events, defaultTermId] = await Promise.all([
+    publicReads.getTerms(),
+    publicReads.getFestivals(),
+    publicReads.getEvents(),
+    publicReads.getDefaultTermId(),
   ]);
 
   return (
@@ -41,7 +40,11 @@ export default async function EventsPage() {
         </div>
       </header>
 
-      <EventsExperience moments={moments} />
+      <EventsExperience
+        initialCatalog={{ terms, festivals, events }}
+        defaultTermId={defaultTermId}
+        moments={pastMoments}
+      />
 
       <section id="calendar" className="bg-bg scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
         <div className="mx-auto max-w-7xl">
@@ -58,7 +61,7 @@ export default async function EventsPage() {
             </p>
           </div>
           <ol className="border-t border-border">
-            {calendar.map((item) => (
+            {semesterCalendar.map((item) => (
               <li
                 className="grid gap-3 border-b border-border py-5 sm:grid-cols-[8rem_1fr] sm:gap-8 sm:py-6"
                 key={item.id}

@@ -4,7 +4,19 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarPlus, Copy } from "lucide-react";
-import type { AcademicYear, FestivalEvent, Registration, SkillLevel, Team } from "@/lib/types";
+import type {
+  AcademicYear,
+  PaymentConfig,
+  PublicEventResult,
+  PublicFestival,
+  PublicFestivalEvent,
+  PublicTeam,
+  PublicTeamSet,
+  Registration,
+  SeatSnapshot,
+  SkillLevel,
+  Viewer,
+} from "@/lib/types";
 import {
   createSelfTeam,
   joinTeamByCode,
@@ -17,7 +29,14 @@ import {
   withdrawRegistration,
   withdrawTeam,
 } from "@/lib/demo/actions";
-import { useLiveDemoData } from "@/lib/data";
+import { useDemoState, useHydrated } from "@/lib/demo/store";
+import { isDemo, useViewer } from "@/lib/seams/viewer";
+import {
+  toPublicEvent,
+  toPublicEventResult,
+  toPublicFestival,
+  toPublicTeamSet,
+} from "@/lib/public";
 import { buildIcs, googleCalendarUrl } from "@/lib/ics";
 import { pickText } from "@/lib/lang";
 import { isFull, seatsTaken } from "@/lib/seats";
@@ -49,7 +68,7 @@ const paymentLabels: Record<string, string> = {
 };
 const calendarNote = "Calendar copies don't update if the schedule changes; check this page.";
 
-function StatusBanner({ event, now }: { event: FestivalEvent; now: Date }) {
+function StatusBanner({ event, now }: { event: PublicFestivalEvent; now: Date }) {
   const status = getEventDisplayStatus(event, now);
   if (!status.showBanner) return null;
   return (
@@ -68,7 +87,7 @@ function ActionMessage({ children, error = false }: { children: string; error?: 
   return <p className={`mt-3 text-sm ${error ? "text-[var(--ac)]" : "text-[var(--mu)]"}`} role={error ? "alert" : "status"}>{children}</p>;
 }
 
-function CalendarActions({ event }: { event: FestivalEvent }) {
+function CalendarActions({ event }: { event: PublicFestivalEvent }) {
   const [message, setMessage] = useState("");
   const download = () => {
     const blob = new Blob([buildIcs(event)], { type: "text/calendar;charset=utf-8" });
@@ -99,7 +118,7 @@ function CalendarActions({ event }: { event: FestivalEvent }) {
   );
 }
 
-function Overview({ event }: { event: FestivalEvent }) {
+function Overview({ event }: { event: PublicFestivalEvent }) {
   return (
     <div>
       <p className="max-w-3xl text-base leading-7 text-[var(--mu)]">{pickText(event.description, "en")}</p>
@@ -127,7 +146,7 @@ function Overview({ event }: { event: FestivalEvent }) {
   );
 }
 
-function RegistrationWindow({ event, now }: { event: FestivalEvent; now: Date }) {
+function RegistrationWindow({ event, now }: { event: PublicFestivalEvent; now: Date }) {
   if (event.manualStatus === "cancelled") return <p className="text-sm text-[var(--ac)]">Registration is closed for this cancelled event.</p>;
   if (event.registration.mode === "none" || event.registration.mode === "external") return null;
   const config = event.registration;
@@ -140,22 +159,23 @@ function RegistrationWindow({ event, now }: { event: FestivalEvent; now: Date })
   return <p className="text-sm text-[var(--mu)]">Closes on {formatIST(config.closesAt, { dateStyle: "long" })}</p>;
 }
 
-function PaymentDetails({ event, registration, viewerId, ctx }: {
-  event: FestivalEvent;
+function PaymentDetails({ event, demoPayment, registration, viewerId, ctx }: {
+  event: PublicFestivalEvent;
+  demoPayment: PaymentConfig | null;
   registration: Registration;
   viewerId: string | null;
-  ctx: { viewer: ReturnType<typeof useLiveDemoData>["state"]["viewer"]; now: string };
+  ctx: { viewer: Viewer; now: string };
 }) {
   const [utr, setUtr] = useState("");
   const [message, setMessage] = useState("");
   const payment = registration.payment;
-  if (!event.payment || !payment) return null;
+  if (!event.payment || !demoPayment || !payment) return null;
   const isOwner = registration.userId === viewerId;
   if (!isOwner) return <p className="mt-4 text-sm text-[var(--mu)]">The team captain handles registration and payment.</p>;
   const shortCode = registration.id.split("-").pop() ?? registration.id;
   const upiLink = `upi://pay?${new URLSearchParams({
     pa: payment.payeeUpiId,
-    pn: event.payment.payeeName,
+    pn: demoPayment.payeeName,
     am: String(payment.amountInr),
     cu: "INR",
     tn: shortCode,
@@ -177,7 +197,7 @@ function PaymentDetails({ event, registration, viewerId, ctx }: {
   return (
     <section className="mt-6 border-t border-[var(--bd)] pt-5">
       <p className="eb">Payment</p>
-      <p className="mt-2 text-lg font-semibold">₹{payment.amountInr} <span className="text-sm font-normal text-[var(--mu)]">to {event.payment.payeeName}</span></p>
+      <p className="mt-2 text-lg font-semibold">₹{payment.amountInr} <span className="text-sm font-normal text-[var(--mu)]">to {demoPayment.payeeName}</span></p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <a className="btn bp min-h-11 px-4 py-2.5 text-sm" href={upiLink}>Pay with UPI</a>
         <button className="min-h-11 border border-[var(--bd)] px-4 text-sm font-semibold" onClick={copyUpi} type="button">
@@ -208,12 +228,29 @@ function PaymentDetails({ event, registration, viewerId, ctx }: {
   );
 }
 
-function Capacity({ event, now }: { event: FestivalEvent; now: Date }) {
-  const { state } = useLiveDemoData();
+function Capacity({
+  event,
+  now,
+  initialSeats,
+  demoEvent,
+}: {
+  event: PublicFestivalEvent;
+  now: Date;
+  initialSeats: SeatSnapshot | null;
+  demoEvent: ReturnType<typeof useDemoState>["events"][number] | undefined;
+}) {
+  const state = useDemoState();
   if (event.registration.mode === "none" || event.registration.mode === "external" || event.registration.maxCapacity === null) return null;
-  const taken = seatsTaken(event, state.registrations, now);
+  const snapshot = isDemo && demoEvent
+    ? {
+        taken: seatsTaken(demoEvent, state.registrations, now),
+        capacity: event.registration.maxCapacity,
+        full: isFull(demoEvent, state.registrations, now),
+      }
+    : initialSeats;
+  const taken = snapshot?.taken ?? 0;
   const cap = event.registration.maxCapacity;
-  const full = taken >= cap;
+  const full = snapshot?.full ?? false;
   return (
     <div className="mt-4">
       <div className="flex justify-between text-sm">
@@ -227,9 +264,21 @@ function Capacity({ event, now }: { event: FestivalEvent; now: Date }) {
   );
 }
 
-function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
-  const { state, hydrated } = useLiveDemoData();
-  const viewer = state.viewer;
+function RegisterPanel({
+  event,
+  now,
+  initialSeats,
+  demoEvent,
+}: {
+  event: PublicFestivalEvent;
+  now: Date;
+  initialSeats: SeatSnapshot | null;
+  demoEvent: ReturnType<typeof useDemoState>["events"][number] | undefined;
+}) {
+  const state = useDemoState();
+  const hydrated = useHydrated();
+  const currentViewer = useViewer();
+  const viewer = isDemo ? state.viewer : currentViewer;
   const [year, setYear] = useState<AcademicYear>(viewer.year ?? "Y1");
   const [skill, setSkill] = useState<SkillLevel>(1);
   const [playingRole, setPlayingRole] = useState("Player");
@@ -238,14 +287,14 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
   const [message, setMessage] = useState("");
   const ctx = { viewer, now: now.toISOString() };
   const mode = event.registration.mode;
-  const ownedRegistration = state.registrations.find((registration) =>
+  const ownedRegistration = isDemo ? state.registrations.find((registration) =>
     registration.eventId === event.id && registration.userId === viewer.id && registration.status === "active",
-  );
-  const teamSet = state.teamSets.find((item) => item.eventId === event.id);
+  ) : undefined;
+  const teamSet = isDemo ? state.teamSets.find((item) => item.eventId === event.id) : undefined;
   const myTeam = teamSet?.teams.find((team) => team.members.some((member) => member.userId === viewer.id));
   const registration = ownedRegistration;
   const open = isEventRegistrationOpen(event, now);
-  const full = isFull(event, state.registrations, now);
+  const full = Boolean(demoEvent && isDemo && isFull(demoEvent, state.registrations, now));
   const submit = () => {
     const result = registerIndividual(ctx, {
       eventId: event.id,
@@ -268,6 +317,19 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
           </a>
         ) : <p className="text-[var(--mu)]">The registration link is not available yet.</p>}
         <p className="mt-3 text-sm text-[var(--mu)]">This registration is tracked outside this site.</p>
+      </div>
+    );
+  }
+  if (!isDemo) {
+    return (
+      <div className="space-y-4">
+        <RegistrationWindow event={event} now={now} />
+        <Capacity event={event} now={now} initialSeats={initialSeats} demoEvent={undefined} />
+        {event.payment && <p className="text-sm font-semibold">Fee: ₹{event.payment.amountInr}</p>}
+        <Notice tone="info">
+          Sign-ups are being connected.
+          {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+        </Notice>
       </div>
     );
   }
@@ -295,7 +357,7 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
     <div>
       <RegistrationWindow event={event} now={now} />
       {mode === "self_teams" && (
-        <Capacity event={event} now={now} />
+        <Capacity event={event} now={now} initialSeats={initialSeats} demoEvent={demoEvent} />
       )}
       {mode === "self_teams" && myTeam ? (
         <div className="mt-5 border border-[var(--bd)] bg-[var(--sf)] p-5">
@@ -370,7 +432,7 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
               setMessage(result.ok ? "You left the team." : result.message);
             }} type="button">Leave team</button>
           ) : null}
-          {registration && <PaymentDetails event={event} registration={registration} viewerId={viewer.id} ctx={ctx} />}
+          {registration && <PaymentDetails event={event} demoPayment={demoEvent?.payment ?? null} registration={registration} viewerId={viewer.id} ctx={ctx} />}
           {message && <ActionMessage error={message.toLowerCase().includes("could not") || message.includes("closed") || message.includes("already") || message.includes("at least")}>{message}</ActionMessage>}
         </div>
       ) : mode === "self_teams" ? (
@@ -410,7 +472,7 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
             </div>
           ) : (
             <div className="mt-5">
-              <Capacity event={event} now={now} />
+              <Capacity event={event} now={now} initialSeats={initialSeats} demoEvent={demoEvent} />
               <div className="mt-4 flex flex-wrap items-end gap-4">
                 <Field label="Academic year">
                   <Select value={year} onChange={(event) => setYear(event.target.value as AcademicYear)}>
@@ -435,7 +497,7 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
               </div>
             </div>
           )}
-          {registration?.payment && <PaymentDetails event={event} registration={registration} viewerId={viewer.id} ctx={ctx} />}
+          {registration?.payment && <PaymentDetails event={event} demoPayment={demoEvent?.payment ?? null} registration={registration} viewerId={viewer.id} ctx={ctx} />}
         </>
       )}
       {message && !(mode === "self_teams" && myTeam) && <ActionMessage error={message.toLowerCase().includes("already") || message.toLowerCase().includes("closed") || message.toLowerCase().includes("full")}>{message}</ActionMessage>}
@@ -443,24 +505,23 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
   );
 }
 
-function TeamsPanel({ teams, event }: { teams: Team[] | undefined; event: FestivalEvent }) {
+function TeamsPanel({ teams }: { teams: PublicTeam[] | undefined }) {
   if (!teams?.length) return <Notice tone="info">Teams will be published after registration closes.</Notice>;
   return (
     <div className="space-y-5">
-      {teams.filter((team) => team.kind === "core" || team.kind === "self").map((team) => (
-        <article className="border border-border bg-surface p-5" key={team.id}>
+      {teams.map((team) => (
+        <article className="border border-border bg-surface p-5" key={team.name}>
           <h3 className="serif text-2xl font-semibold">{team.name}</h3>
           <ul className="mt-3 grid gap-x-5 sm:grid-cols-2">
-            {team.members.map((member) => <li className="min-h-11 border-t border-border py-3 text-sm" key={member.userId}>{member.name} <span className="text-muted">· {member.year}</span></li>)}
+            {team.members.map((member, index) => <li className="min-h-11 border-t border-border py-3 text-sm" key={`${member.name}-${index}`}>{member.name} <span className="text-muted">· {member.year}</span></li>)}
           </ul>
         </article>
       ))}
-      <span className="sr-only">{event.id}</span>
     </div>
   );
 }
 
-function ResultsPanel({ result }: { result: ReturnType<typeof useLiveDemoData>["state"]["results"][number] | undefined }) {
+function ResultsPanel({ result }: { result: PublicEventResult | null }) {
   if (!result?.published) return <Notice tone="info">Results have not been published yet.</Notice>;
   return (
     <div>
@@ -478,22 +539,26 @@ function ResultsPanel({ result }: { result: ReturnType<typeof useLiveDemoData>["
   );
 }
 
-function EventSummaryRail({ event, now, onRegister }: {
-  event: FestivalEvent;
+function EventSummaryRail({ event, now, onRegister, initialSeats, demoEvent }: {
+  event: PublicFestivalEvent;
   now: Date;
   onRegister: () => void;
+  initialSeats: SeatSnapshot | null;
+  demoEvent: ReturnType<typeof useDemoState>["events"][number] | undefined;
 }) {
-  const { state } = useLiveDemoData();
+  const state = useDemoState();
+  const currentViewer = useViewer();
+  const viewer = isDemo ? state.viewer : currentViewer;
   const times = getEffectiveTimes(event);
-  const registration = state.registrations.find((item) =>
+  const registration = isDemo ? state.registrations.find((item) =>
     item.eventId === event.id
-    && item.userId === state.viewer.id
+    && item.userId === viewer.id
     && item.status === "active",
-  );
-  const team = state.teamSets
+  ) : undefined;
+  const team = isDemo ? state.teamSets
     .find((item) => item.eventId === event.id)
-    ?.teams.find((item) => item.members.some((member) => member.userId === state.viewer.id));
-  const ownStatus = team?.captainUserId === state.viewer.id
+    ?.teams.find((item) => item.members.some((member) => member.userId === viewer.id)) : undefined;
+  const ownStatus = team?.captainUserId === viewer.id
     ? `Team captain · ${team.name}`
     : team
       ? `Team member · ${team.name}`
@@ -503,16 +568,22 @@ function EventSummaryRail({ event, now, onRegister }: {
           ? "Verified"
           : registration
             ? "Registered"
-            : "Not registered";
+            : isDemo ? "Not registered" : viewer.role === "guest" ? "Sign in to see your status" : "Not connected";
   const capacity = event.registration.mode === "individual"
     || event.registration.mode === "core_teams"
     || event.registration.mode === "self_teams"
     ? event.registration.maxCapacity
     : null;
-  const capacityTaken = capacity !== null
-    ? seatsTaken(event, state.registrations, now)
-    : 0;
-  const full = capacity !== null && capacityTaken >= capacity;
+  const seatSnapshot = capacity !== null
+    ? isDemo && demoEvent
+      ? {
+          taken: seatsTaken(demoEvent, state.registrations, now),
+          full: isFull(demoEvent, state.registrations, now),
+        }
+      : initialSeats
+    : null;
+  const capacityTaken = seatSnapshot?.taken ?? 0;
+  const full = seatSnapshot?.full ?? false;
 
   return (
     <aside className="order-1 lg:col-span-4 lg:order-2 lg:sticky lg:top-24 lg:self-start" aria-label="Event summary">
@@ -561,7 +632,7 @@ function EventSummaryRail({ event, now, onRegister }: {
           </div>
           <div>
             <dt className="font-semibold">Last updated</dt>
-            <dd className="mt-1 text-muted">By {event.updatedBy.name} · {formatIST(event.updatedAt)}</dd>
+            <dd className="mt-1 text-muted">By {event.updatedByName} · {formatIST(event.updatedAt)}</dd>
           </div>
           {event.payment && (
             <div>
@@ -578,15 +649,52 @@ function EventSummaryRail({ event, now, onRegister }: {
   );
 }
 
-export default function EventDetailClient({ id }: { id: string }) {
-  const { state, hydrated } = useLiveDemoData();
+export default function EventDetailClient({
+  id,
+  initialEvent,
+  initialFestival,
+  initialTeamSet,
+  initialResult,
+  initialSeats,
+}: {
+  id: string;
+  initialEvent: PublicFestivalEvent | null;
+  initialFestival: PublicFestival | null;
+  initialTeamSet: PublicTeamSet | null;
+  initialResult: PublicEventResult | null;
+  initialSeats: SeatSnapshot | null;
+}) {
+  const state = useDemoState();
+  const hydrated = useHydrated();
+  const viewer = useViewer();
   const now = useNow();
-  const event = state.events.find((item) => item.id === id && item.deletedAt === null);
-  const festival = state.festivals.find((item) => item.id === event?.festivalId && item.deletedAt === null);
+  const liveDemoEvent = isDemo && hydrated
+    ? state.events.find((item) => item.id === id)
+    : undefined;
+  const demoEvent = liveDemoEvent?.deletedAt === null ? liveDemoEvent : undefined;
+  const event = isDemo && hydrated
+    ? demoEvent ? toPublicEvent(demoEvent) : null
+    : initialEvent;
+  const liveDemoFestival = isDemo && hydrated && event
+    ? state.festivals.find((item) => item.id === event.festivalId)
+    : undefined;
+  const festival = liveDemoFestival?.deletedAt === null
+    ? toPublicFestival(liveDemoFestival)
+    : initialFestival;
   const gallery = safeHttpUrl(festival?.galleryUrl);
-  const publishedSet = state.teamSets.find((set) => set.eventId === id && set.published);
-  const result = state.results.find((item) => item.eventId === id && item.published);
-  const admin = state.viewer.role === "admin";
+  const liveDemoTeamSet = isDemo && hydrated
+    ? state.teamSets.find((set) => set.eventId === id && set.published)
+    : undefined;
+  const publishedSet = liveDemoTeamSet
+    ? toPublicTeamSet(liveDemoTeamSet)
+    : initialTeamSet;
+  const liveDemoResult = isDemo && hydrated
+    ? state.results.find((item) => item.eventId === id && item.published)
+    : undefined;
+  const result = liveDemoResult
+    ? toPublicEventResult(liveDemoResult)
+    : initialResult;
+  const admin = (isDemo ? state.viewer.role : viewer.role) === "admin";
   const availableTabs: Tab[] = [
     "Overview",
     "Register",
@@ -622,7 +730,7 @@ export default function EventDetailClient({ id }: { id: string }) {
     return () => window.removeEventListener("hashchange", activateHashTab);
   }, [availableTabKey]);
 
-  if (!hydrated || !now) {
+  if ((isDemo && !hydrated) || !now) {
     return <main className="min-h-[65vh] bg-bg px-5 py-20 sm:px-8 lg:px-12"><p className="mx-auto max-w-4xl text-muted">Loading event details…</p></main>;
   }
   if (!event) {
@@ -672,14 +780,16 @@ export default function EventDetailClient({ id }: { id: string }) {
               tabIndex={0}
             >
               {activeTab === "Overview" && <Overview event={event} />}
-              {activeTab === "Register" && <RegisterPanel key={state.viewer.id ?? "guest"} event={event} now={now} />}
-              {activeTab === "Teams" && <TeamsPanel teams={publishedSet?.teams} event={event} />}
+              {activeTab === "Register" && <RegisterPanel key={(isDemo ? state.viewer.id : viewer.id) ?? "guest"} event={event} now={now} initialSeats={initialSeats} demoEvent={demoEvent} />}
+              {activeTab === "Teams" && <TeamsPanel teams={publishedSet?.teams} />}
               {activeTab === "Results" && <ResultsPanel result={result} />}
             </section>
           </section>
           <EventSummaryRail
             event={event}
             now={now}
+            initialSeats={initialSeats}
+            demoEvent={demoEvent}
             onRegister={() => {
               setActiveTab("Register");
               window.location.hash = "register";

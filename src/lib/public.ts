@@ -1,5 +1,15 @@
-import type { Festival, FestivalEvent } from "@/lib/types";
-import type { PublicFestival, PublicFestivalEvent } from "@/lib/public-types";
+import type {
+  AlumniProfile,
+  EventResult,
+  Festival,
+  FestivalEvent,
+  PublicAlumniProfile,
+  PublicEventResult,
+  PublicFestival,
+  PublicFestivalEvent,
+  PublicTeamSet,
+  TeamSet,
+} from "@/lib/types";
 
 export function toPublicEvent(event: FestivalEvent): PublicFestivalEvent {
   const { payment, updatedBy, ...publicEvent } = event;
@@ -18,4 +28,27 @@ export function toPublicFestival(festival: Festival): PublicFestival {
     ...publicFestival,
     updatedByName: updatedBy.name,
   };
+}
+
+export function toPublicTeamSet(teamSet: TeamSet): PublicTeamSet {
+  return {
+    eventId: teamSet.eventId,
+    teams: teamSet.teams.map((team) => ({
+      name: team.name,
+      members: team.members.map(({ name, year }) => ({ name, year })),
+    })),
+    publishedAt: teamSet.publishedAt,
+  } satisfies PublicTeamSet;
+}
+
+export function toPublicEventResult(result: EventResult): PublicEventResult {
+  const { updatedBy, ...publicResult } = result;
+  return { ...publicResult, updatedByName: updatedBy.name };
+}
+
+export function toPublicAlumniProfile(
+  profile: AlumniProfile,
+): PublicAlumniProfile {
+  const { id, name, batch, org, linkedinUrl, canHelpWith } = profile;
+  return { id, name, batch, org, linkedinUrl, canHelpWith };
 }

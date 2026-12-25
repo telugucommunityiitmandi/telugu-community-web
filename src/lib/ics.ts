@@ -1,4 +1,4 @@
-import type { FestivalEvent } from '@/lib/types';
+import type { PublicFestivalEvent } from '@/lib/types';
 import { getEffectiveTimes } from '@/lib/time';
 import { site } from '@/config/site';
 
@@ -38,7 +38,7 @@ function utcStamp(value: string | Date): string {
     .replace(/\.\d{3}/, '');
 }
 
-export function buildIcs(event: FestivalEvent, dtstamp: Date | string = new Date()): string {
+export function buildIcs(event: PublicFestivalEvent, dtstamp: Date | string = new Date()): string {
   const times = getEffectiveTimes(event);
   const lines = [
     'BEGIN:VCALENDAR',
@@ -60,7 +60,7 @@ export function buildIcs(event: FestivalEvent, dtstamp: Date | string = new Date
   return `${lines.map(foldLine).join('\r\n')}\r\n`;
 }
 
-export function googleCalendarUrl(event: FestivalEvent): string {
+export function googleCalendarUrl(event: PublicFestivalEvent): string {
   const times = getEffectiveTimes(event);
   const params = new URLSearchParams({
     action: 'TEMPLATE',

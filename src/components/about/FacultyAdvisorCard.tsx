@@ -1,13 +1,10 @@
-"use client";
-
-import { useDemoState } from "@/lib/demo/store";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
-import { getRoleLabel } from "@/lib/labels";
 
-export default function FacultyAdvisorCard() {
-  const state = useDemoState();
-  const advisor = state.committee.find((member) => member.role === "advisor" && member.active);
-
+export default function FacultyAdvisorCard({
+  advisorName,
+}: {
+  advisorName: string | null;
+}) {
   return (
     <SurfaceCard
       as="article"
@@ -18,12 +15,14 @@ export default function FacultyAdvisorCard() {
         FA
       </div>
       <div>
-        <p className="eb">{advisor ? getRoleLabel(advisor.role) : "Faculty Advisor"}</p>
+        <p className="eb">Faculty Advisor</p>
         <h3 className="serif mt-2 text-2xl font-semibold">
-          {advisor?.name ?? "Demo Faculty Advisor"}
+          {advisorName ?? "Advisor details will be shared soon."}
         </h3>
         <p className="cm mt-2 max-w-2xl leading-7">
-          A steady guide for the student community, helping our traditions and campus life come together.
+          {advisorName
+            ? "A steady guide for the student community, helping our traditions and campus life come together."
+            : "The community's faculty advisor will be introduced here when details are available."}
         </p>
       </div>
     </SurfaceCard>

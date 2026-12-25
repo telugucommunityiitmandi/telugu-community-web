@@ -15,7 +15,7 @@ import {
   submitComplaint,
 } from "@/lib/demo/actions";
 import { can } from "@/lib/demo/permissions";
-import { useViewer } from "@/lib/seams/viewer";
+import { isDemo, useViewer } from "@/lib/seams/viewer";
 import { graphemeLength } from "@/lib/grapheme";
 import type { ComplaintTarget } from "@/lib/types";
 
@@ -261,10 +261,16 @@ function ComplaintRail({
             <button
               className="btn bp w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               type="submit"
-              disabled={characterCount < 20 || characterCount > 3000}
+              disabled={!isDemo || characterCount < 20 || characterCount > 3000}
             >
               Send complaint <ArrowUpRight aria-hidden="true" size={17} />
             </button>
+            {!isDemo && (
+              <Notice tone="info">
+                Sign-ups are being connected.
+                {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+              </Notice>
+            )}
           </form>
         )}
 
@@ -282,11 +288,17 @@ function ComplaintRail({
                 placeholder="Enter your one-time code"
                 required
               />
-              <button className="btn bo px-4 py-2" type="submit">
+              <button className="btn bo px-4 py-2" type="submit" disabled={!isDemo}>
                 Check status
               </button>
             </div>
           </Field>
+          {!isDemo && (
+            <Notice tone="info">
+              Sign-ups are being connected.
+              {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+            </Notice>
+          )}
           {checkedStatus && (
             <p
               className="mt-3 font-semibold uppercase text-accent"
@@ -327,10 +339,11 @@ export default function CommunityExperience({
   const canConfidential = can(viewer, "confidential_complaint");
   const isAnonymous = anonymous || !canConfidential;
   const characterCount = graphemeLength(body.trim());
-  const memberCount = hydrated
+  const memberCount = isDemo && hydrated
     ? state.communityMembers.filter((member) => member.leftAt === null).length
     : initialMemberCount;
   const isMember = Boolean(
+    isDemo &&
     viewer.id &&
       state.communityMembers.some(
         (member) => member.userId === viewer.id && member.leftAt === null,
@@ -339,6 +352,7 @@ export default function CommunityExperience({
 
   async function handleComplaintSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isDemo) return;
     setComplaintError("");
     setCaseCode(null);
     const result = await submitComplaint(actionContext(viewer), {
@@ -357,6 +371,7 @@ export default function CommunityExperience({
 
   async function handleCaseCodeCheck(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isDemo) return;
     setCheckedStatus(null);
     setCheckMessage("");
     const result = await checkComplaintCaseCode(actionContext(viewer), {
@@ -374,6 +389,7 @@ export default function CommunityExperience({
   }
 
   function toggleMembership() {
+    if (!isDemo) return;
     setCommunityMessage("");
     const result = isMember
       ? leaveCommunity(actionContext(viewer))
@@ -447,7 +463,7 @@ export default function CommunityExperience({
                 {memberCount === 1 ? "student has" : "students have"} joined
                 the community.
               </p>
-              {viewer.role === "student" || viewer.role === "admin" ? (
+              {viewer.role === "student" || viewer.role === "admin" ? isDemo ? (
                 <button
                   className="btn bp mt-auto w-fit"
                   type="button"
@@ -455,6 +471,11 @@ export default function CommunityExperience({
                 >
                   {isMember ? "Leave Community" : "Join Community"}
                 </button>
+              ) : (
+                <Notice tone="info">
+                  Sign-ups are being connected.
+                  {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+                </Notice>
               ) : (
                 <p className="mt-auto min-h-11 pt-3 font-semibold text-accent">
                   Sign in to join

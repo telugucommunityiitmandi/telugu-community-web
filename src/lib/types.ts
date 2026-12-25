@@ -160,6 +160,21 @@ export type PublicFestival = Omit<Festival, "updatedBy"> & {
   updatedByName: string;
 };
 
+export interface PublicTeam {
+  name: string;
+  members: Pick<TeamMember, "name" | "year">[];
+}
+
+export interface PublicTeamSet {
+  eventId: string;
+  teams: PublicTeam[];
+  publishedAt: ISODateTime | null;
+}
+
+export type PublicEventResult = Omit<EventResult, "updatedBy"> & {
+  updatedByName: string;
+};
+
 /* ──────────────────────── Registrations & payments ───────────────────── */
 
 export type RegistrationStatus = 'active' | 'withdrawn';
@@ -279,6 +294,23 @@ export interface Team {
   members: TeamMember[];
 }
 
+export interface SeatSnapshot {
+  taken: number;
+  capacity: number | null;
+  full: boolean;
+}
+
+export interface MyEventState {
+  registration: Registration | null;
+  team: Team | null;
+  payee: {
+    payeeName: string;
+    payeeUpiId: string;
+    amountInr: number;
+  } | null;
+  seats: SeatSnapshot;
+}
+
 export interface TeamSet {
   eventId: string;
   teams: Team[];
@@ -349,6 +381,11 @@ export interface AlumniProfile {
   submittedAt: ISODateTime;
   consentGivenAt: ISODateTime;
 }
+
+export type PublicAlumniProfile = Pick<
+  AlumniProfile,
+  "id" | "name" | "batch" | "org" | "linkedinUrl" | "canHelpWith"
+>;
 
 /* ───────────────────────────── Complaints ────────────────────────────── */
 
@@ -530,17 +567,27 @@ export interface DemoState {
 
 /* ───────────────────── The Phase 2 swap seam (read side) ─────────────── */
 
-/** Public reads: safe for server components. Phase 2 implements these with Drizzle. */
-export interface PublicReads {
+export interface PublicCatalog {
+  terms: Term[];
+  festivals: PublicFestival[];
+  events: PublicFestivalEvent[];
+}
+
+/** Public reads: safe for server components and client component props. */
+export interface PublicReadsNext {
   getTerms(): Promise<Term[]>;
-  getFestivals(opts?: { includeDeleted?: boolean }): Promise<Festival[]>;
-  getFestival(id: string): Promise<Festival | null>;
-  getEvents(opts?: { festivalId?: string; includeDeleted?: boolean }): Promise<FestivalEvent[]>;
-  getEvent(id: string): Promise<FestivalEvent | null>;
-  getPublishedTeamSet(eventId: string): Promise<TeamSet | null>;
-  getPublishedResult(eventId: string): Promise<EventResult | null>;
-  getApprovedAlumni(): Promise<AlumniProfile[]>;
+  getFestivals(opts?: { includeDeleted?: boolean }): Promise<PublicFestival[]>;
+  getFestival(id: string): Promise<PublicFestival | null>;
+  getEvents(opts?: { festivalId?: string; includeDeleted?: boolean }): Promise<PublicFestivalEvent[]>;
+  getEvent(id: string): Promise<PublicFestivalEvent | null>;
+  getPublishedTeamSet(eventId: string): Promise<PublicTeamSet | null>;
+  getPublishedResult(eventId: string): Promise<PublicEventResult | null>;
+  getApprovedAlumni(): Promise<PublicAlumniProfile[]>;
   getCommunityMemberCount(): Promise<number>;
+  getSeatSnapshot(eventId: string): Promise<SeatSnapshot>;
+  getFacultyAdvisor(): Promise<{ name: string } | null>;
+  getDefaultTermId(): Promise<string | null>;
+  getFeaturedCandidates(): Promise<PublicFestivalEvent[]>;
 }
 
 /** Viewer-scoped reads: authorization is enforced INSIDE these functions, never in components. */

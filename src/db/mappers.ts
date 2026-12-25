@@ -7,6 +7,10 @@ import type {
   Festival,
   FestivalEvent,
   LocalizedText,
+  PublicAlumniProfile,
+  PublicEventResult,
+  PublicTeamSet,
+  PublicTeam,
   Registration,
   RegistrationConfig,
   RegistrationPayment,
@@ -98,6 +102,13 @@ function requiredActor(
     throw new DataIntegrityError(`${field} is missing actor details.`);
   }
   return { id, name, role };
+}
+
+function requiredActorName(name: string | null, field: string): string {
+  if (name === null) {
+    throw new DataIntegrityError(`${field} is missing the actor name.`);
+  }
+  return name;
 }
 
 function optionalActor(
@@ -220,8 +231,25 @@ export function toAdminFestival(row: FestivalRow): Festival {
 }
 
 export function toPublicFestival(row: FestivalRow): PublicFestival {
-  const { updatedBy, ...festival } = toAdminFestival(row);
-  return { ...festival, updatedByName: updatedBy.name };
+  return {
+    id: row.id,
+    slug: row.slug,
+    termId: row.termId,
+    name: localizedText(row.nameEn, row.nameTe, `Festival ${row.id} name`),
+    tagline: nullableLocalizedText(row.taglineEn, row.taglineTe, `Festival ${row.id} tagline`),
+    description: localizedText(row.descriptionEn, row.descriptionTe, `Festival ${row.id} description`),
+    startsAt: iso(row.startsAt),
+    endsAt: iso(row.endsAt),
+    galleryUrl: row.galleryUrl,
+    volunteerWindow: {
+      opensAt: iso(row.volunteerOpensAt),
+      closesAt: iso(row.volunteerClosesAt),
+      override: row.volunteerOverride,
+    },
+    deletedAt: nullableIso(row.deletedAt),
+    updatedAt: iso(row.updatedAt),
+    updatedByName: requiredActorName(row.updatedByName, `Festival ${row.id} updater`),
+  };
 }
 
 export function toAdminFestivalEvent(row: EventRow): FestivalEvent {
@@ -249,12 +277,40 @@ export function toAdminFestivalEvent(row: EventRow): FestivalEvent {
 }
 
 export function toPublicEvent(row: EventRow): PublicFestivalEvent {
-  const { payment, updatedBy, ...event } = toAdminFestivalEvent(row);
   return {
-    ...event,
-    payment: payment === null ? null : { amountInr: payment.amountInr },
-    updatedByName: updatedBy.name,
+    id: row.id,
+    festivalId: row.festivalId,
+    title: localizedText(row.titleEn, row.titleTe, `Event ${row.id} title`),
+    description: localizedText(row.descriptionEn, row.descriptionTe, `Event ${row.id} description`),
+    category: row.category,
+    venue: localizedText(row.venueEn, row.venueTe, `Event ${row.id} venue`),
+    startsAt: iso(row.startsAt),
+    endsAt: iso(row.endsAt),
+    rules: nullableLocalizedText(row.rulesEn, row.rulesTe, `Event ${row.id} rules`),
+    eligibility: nullableLocalizedText(row.eligibilityEn, row.eligibilityTe, `Event ${row.id} eligibility`),
+    manualStatus: row.manualStatus,
+    statusNote: nullableLocalizedText(row.statusNoteEn, row.statusNoteTe, `Event ${row.id} status note`),
+    overrideStartsAt: nullableIso(row.overrideStartsAt),
+    overrideEndsAt: nullableIso(row.overrideEndsAt),
+    registration: registrationConfig(row),
+    payment: publicPaymentConfig(row),
+    deletedAt: nullableIso(row.deletedAt),
+    updatedAt: iso(row.updatedAt),
+    updatedByName: requiredActorName(row.updatedByName, `Event ${row.id} updater`),
   };
+}
+
+function publicPaymentConfig(row: EventRow): PublicFestivalEvent["payment"] {
+  if (row.paymentAmountInr === null) {
+    if (row.payeeName !== null || row.payeeUpiId !== null) {
+      throw new DataIntegrityError(`Event ${row.id} has incomplete payment configuration.`);
+    }
+    return null;
+  }
+  if (row.payeeName === null || row.payeeUpiId === null || row.seatHoldHours <= 0) {
+    throw new DataIntegrityError(`Event ${row.id} has incomplete payment configuration.`);
+  }
+  return { amountInr: row.paymentAmountInr };
 }
 
 function registrationPayment(row: RegistrationRow): RegistrationPayment | null {
@@ -366,10 +422,13 @@ export function toAdminTeamSet(
 
 export function toPublicTeamSet(
   row: TeamSetRow,
-  eventTeams: Team[],
-  generatedByRole: ActorRef["role"] | null,
-): TeamSet {
-  return toAdminTeamSet(row, eventTeams, generatedByRole);
+  eventTeams: PublicTeam[],
+): PublicTeamSet {
+  return {
+    eventId: row.eventId,
+    teams: eventTeams,
+    publishedAt: nullableIso(row.publishedAt),
+  };
 }
 
 function toPlacement(row: PlacementRow): EventResult["placements"][number] {
@@ -387,8 +446,22 @@ export function toAdminEventResult(row: ResultRow, placements: PlacementRow[]): 
   };
 }
 
-export function toPublicEventResult(row: ResultRow, placements: PlacementRow[]): EventResult {
-  return toAdminEventResult(row, placements);
+export function toPublicEventResult(
+  row: ResultRow,
+  placements: PlacementRow[],
+): PublicEventResult {
+  return {
+    eventId: row.eventId,
+    published: row.published,
+    placements: placements.map(toPlacement),
+    summary: nullableLocalizedText(
+      row.summaryEn,
+      row.summaryTe,
+      `Result ${row.eventId} summary`,
+    ),
+    updatedAt: iso(row.updatedAt),
+    updatedByName: requiredActorName(row.updatedByName, `Result ${row.eventId} updater`),
+  };
 }
 
 export function toAdminVolunteerSignup(row: VolunteerRow): VolunteerSignup {
@@ -418,8 +491,15 @@ export function toAdminAlumniProfile(row: AlumniRow): AlumniProfile {
   };
 }
 
-export function toPublicAlumniProfile(row: AlumniRow): AlumniProfile {
-  return toAdminAlumniProfile(row);
+export function toPublicAlumniProfile(row: AlumniRow): PublicAlumniProfile {
+  return {
+    id: row.id,
+    name: row.name,
+    batch: row.batch,
+    org: row.org,
+    linkedinUrl: row.linkedinUrl,
+    canHelpWith: row.canHelpWith,
+  };
 }
 
 export function toAdminCommitteeMember(

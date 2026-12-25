@@ -1,9 +1,9 @@
 import CommunityExperience from "@/components/community/CommunityExperience";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { getCommunityMemberCount } from "@/lib/data";
+import { publicReads } from "@/lib/data";
 
 export default async function CommunityPage() {
-  const initialMemberCount = await getCommunityMemberCount();
+  const initialMemberCount = await publicReads.getCommunityMemberCount();
 
   return (
     <main>

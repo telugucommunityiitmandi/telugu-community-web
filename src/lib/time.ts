@@ -76,7 +76,10 @@ export function isWindowOpen(window: TimeWindow, now: DateInput): boolean {
   return Date.parse(window.opensAt) <= time && time < Date.parse(window.closesAt);
 }
 
-export function isEventRegistrationOpen(event: FestivalEvent, now: DateInput): boolean {
+export function isEventRegistrationOpen(
+  event: Pick<FestivalEvent, 'manualStatus' | 'registration'>,
+  now: DateInput,
+): boolean {
   if (
     event.manualStatus === 'cancelled'
     || event.registration.mode === 'none'

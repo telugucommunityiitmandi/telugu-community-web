@@ -2,85 +2,35 @@ import "server-only";
 
 import { demoSeed } from "@/lib/mock-data";
 import type {
-  AlumniProfile,
-  EventResult,
-  PublicFestival,
-  PublicFestivalEvent,
-  TeamSet,
-  Term,
+  PublicAlumniProfile,
+  PublicReadsNext,
+  SeatSnapshot,
 } from "@/lib/types";
-import { toPublicEvent, toPublicFestival } from "@/lib/public";
+import {
+  toPublicAlumniProfile,
+  toPublicEvent,
+  toPublicEventResult,
+  toPublicFestival,
+  toPublicTeamSet,
+} from "@/lib/public";
 import { isDemoMode } from "@/lib/demo-mode";
 import {
   getApprovedAlumni as getCachedApprovedAlumni,
   getCommunityMemberCount as getCachedCommunityMemberCount,
   getDefaultTermId as getCachedDefaultTermId,
+  getDefaultTermIdFromTerms as getCachedDefaultTermIdFromTerms,
   getEvent as getCachedEvent,
   getEvents as getCachedEvents,
   getFacultyAdvisor as getCachedFacultyAdvisor,
   getFeaturedCandidates as getCachedFeaturedCandidates,
+  getFeaturedCandidatesFromEvents as getCachedFeaturedCandidatesFromEvents,
   getFestival as getCachedFestival,
   getFestivals as getCachedFestivals,
   getPublishedResult as getCachedPublishedResult,
   getPublishedTeamSet as getCachedPublishedTeamSet,
   getSeatSnapshot as getCachedSeatSnapshot,
   getTerms as getCachedTerms,
-  type SeatSnapshot,
 } from "@/lib/cache";
-import { getCurrentTerm, getEffectiveTimes } from "@/lib/time";
-
-export interface PublicReadsNext {
-  getTerms(): Promise<Term[]>;
-  getFestivals(opts?: { includeDeleted?: boolean }): Promise<PublicFestival[]>;
-  getFestival(id: string): Promise<PublicFestival | null>;
-  getEvents(opts?: {
-    festivalId?: string;
-    includeDeleted?: boolean;
-  }): Promise<PublicFestivalEvent[]>;
-  getEvent(id: string): Promise<PublicFestivalEvent | null>;
-  getPublishedTeamSet(eventId: string): Promise<TeamSet | null>;
-  getPublishedResult(eventId: string): Promise<EventResult | null>;
-  getApprovedAlumni(): Promise<AlumniProfile[]>;
-  getCommunityMemberCount(): Promise<number>;
-  getSeatSnapshot(eventId: string): Promise<SeatSnapshot>;
-  getFacultyAdvisor(): Promise<{ name: string } | null>;
-  getDefaultTermId(): Promise<string | null>;
-  getFeaturedCandidates(): Promise<PublicFestivalEvent[]>;
-}
-
-function demoFeaturedCandidates(
-  events: PublicFestivalEvent[],
-): PublicFestivalEvent[] {
-  const cutoff = Date.now() - 12 * 60 * 60 * 1000;
-  const byEffectiveStart = (
-    first: PublicFestivalEvent,
-    second: PublicFestivalEvent,
-  ) =>
-    Date.parse(getEffectiveTimes(first).startsAt)
-    - Date.parse(getEffectiveTimes(second).startsAt);
-  const recent = events
-    .filter((event) => Date.parse(getEffectiveTimes(event).endsAt) > cutoff)
-    .sort(byEffectiveStart);
-  const candidates = recent.slice(0, 6);
-
-  if (candidates.length < 3) {
-    const candidateIds = new Set(candidates.map((event) => event.id));
-    const past = events
-      .filter(
-        (event) =>
-          !candidateIds.has(event.id)
-          && Date.parse(getEffectiveTimes(event).endsAt) <= cutoff,
-      )
-      .sort(
-        (first, second) =>
-          Date.parse(getEffectiveTimes(second).endsAt)
-          - Date.parse(getEffectiveTimes(first).endsAt),
-      );
-    candidates.push(...past.slice(0, 3 - candidates.length));
-  }
-
-  return candidates.sort(byEffectiveStart);
-}
 
 function getDemoSeatSnapshot(eventId: string): SeatSnapshot {
   const event = demoSeed.events.find(
@@ -149,17 +99,21 @@ export const publicReads: PublicReadsNext = isDemoMode
         return event ? toPublicEvent(event) : null;
       },
       async getPublishedTeamSet(eventId) {
-        return demoSeed.teamSets.find(
+        const teamSet = demoSeed.teamSets.find(
           (teamSet) => teamSet.eventId === eventId && teamSet.published,
-        ) ?? null;
+        );
+        return teamSet ? toPublicTeamSet(teamSet) : null;
       },
       async getPublishedResult(eventId) {
-        return demoSeed.results.find(
+        const result = demoSeed.results.find(
           (result) => result.eventId === eventId && result.published,
-        ) ?? null;
+        );
+        return result ? toPublicEventResult(result) : null;
       },
-      async getApprovedAlumni() {
-        return demoSeed.alumni.filter((profile) => profile.status === "approved");
+      async getApprovedAlumni(): Promise<PublicAlumniProfile[]> {
+        return demoSeed.alumni
+          .filter((profile) => profile.status === "approved")
+          .map(toPublicAlumniProfile);
       },
       async getCommunityMemberCount() {
         return demoSeed.communityMembers.filter((member) => member.leftAt === null)
@@ -175,13 +129,13 @@ export const publicReads: PublicReadsNext = isDemoMode
         return advisor ? { name: advisor.name } : null;
       },
       async getDefaultTermId() {
-        return getCurrentTerm(demoSeed.terms, new Date())?.id ?? null;
+        return getCachedDefaultTermIdFromTerms(demoSeed.terms);
       },
       async getFeaturedCandidates() {
         const events = demoSeed.events
           .filter((event) => event.deletedAt === null)
           .map(toPublicEvent);
-        return demoFeaturedCandidates(events);
+        return getCachedFeaturedCandidatesFromEvents(events);
       },
     }
   : {

@@ -10,9 +10,10 @@ import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { site } from "@/config/site";
 import { submitAlumniProfile } from "@/lib/demo/actions";
 import { useDemoState, useHydrated } from "@/lib/demo/store";
-import { useViewer } from "@/lib/seams/viewer";
+import { isDemo, useViewer } from "@/lib/seams/viewer";
+import { toPublicAlumniProfile } from "@/lib/public";
 import { isLinkedInProfileUrl, safeHttpUrl } from "@/lib/safe-url";
-import type { AlumniProfile, AlumniTag } from "@/lib/types";
+import type { AlumniTag, PublicAlumniProfile } from "@/lib/types";
 
 const tagOptions: { value: AlumniTag; label: string }[] = [
   { value: "internships", label: "Internships" },
@@ -50,6 +51,7 @@ function AlumniOptInModal({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!isDemo) return;
     setError("");
     const result = submitAlumniProfile(context(viewer), {
       name,
@@ -178,7 +180,7 @@ function AlumniOptInModal({
 export default function AlumniDirectory({
   initialProfiles,
 }: {
-  initialProfiles: readonly AlumniProfile[];
+  initialProfiles: readonly PublicAlumniProfile[];
 }) {
   const state = useDemoState();
   const hydrated = useHydrated();
@@ -199,9 +201,11 @@ export default function AlumniDirectory({
     }
   }, [modalOpen]);
 
-  const profiles = hydrated
-    ? state.alumni.filter((profile) => profile.status === "approved")
-    : initialProfiles.filter((profile) => profile.status === "approved");
+  const profiles = isDemo && hydrated
+    ? state.alumni
+      .filter((profile) => profile.status === "approved")
+      .map(toPublicAlumniProfile)
+    : initialProfiles;
   const batches = Array.from(
     new Set(profiles.map((profile) => profile.batch)),
   ).sort((a, b) => b.localeCompare(a));
@@ -239,17 +243,24 @@ export default function AlumniDirectory({
           {successMessage && (
             <Notice tone="success">{successMessage}</Notice>
           )}
-          <button
-            ref={triggerRef}
-            type="button"
-            onClick={() => {
-              setSuccessMessage("");
-              setModalOpen(true);
-            }}
-            className="btn bp"
-          >
-            Alumni Opt-In <ArrowUpRight aria-hidden="true" size={17} />
-          </button>
+          {isDemo ? (
+            <button
+              ref={triggerRef}
+              type="button"
+              onClick={() => {
+                setSuccessMessage("");
+                setModalOpen(true);
+              }}
+              className="btn bp"
+            >
+              Alumni Opt-In <ArrowUpRight aria-hidden="true" size={17} />
+            </button>
+          ) : (
+            <Notice tone="info">
+              Sign-ups are being connected.
+              {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+            </Notice>
+          )}
         </div>
       </div>
 
@@ -338,7 +349,7 @@ export default function AlumniDirectory({
       ) : (
         <EmptyState title="No approved alumni match those filters yet." />
       )}
-      {modalOpen && (
+      {isDemo && modalOpen && (
         <AlumniOptInModal
           onClose={() => setModalOpen(false)}
           onSubmitted={handleSubmitted}

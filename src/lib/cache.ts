@@ -3,7 +3,6 @@ import "server-only";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import {
-  DataIntegrityError,
   iso,
   toPublicAlumniProfile,
   toPublicEvent,
@@ -27,13 +26,13 @@ import {
   terms,
 } from "@/db/schema";
 import type {
-  AlumniProfile,
-  EventResult,
+  PublicAlumniProfile,
+  PublicEventResult,
   PublicFestival,
   PublicFestivalEvent,
-  Team,
-  TeamMember,
-  TeamSet,
+  PublicTeam,
+  PublicTeamSet,
+  SeatSnapshot,
   Term,
 } from "@/lib/types";
 import { getCurrentTerm, getEffectiveTimes } from "@/lib/time";
@@ -57,39 +56,6 @@ function toPublicTerm(row: typeof terms.$inferSelect): Term {
     kind: row.kind,
     startsAt: iso(row.startsAt),
     endsAt: iso(row.endsAt),
-  };
-}
-
-function skillLevel(value: number | null, field: string): 1 | 2 | 3 | null {
-  if (value === null || value === 1 || value === 2 || value === 3) return value;
-  throw new DataIntegrityError(`${field} has an invalid skill level.`);
-}
-
-function toPublicTeamMember(
-  row: typeof teamMembers.$inferSelect,
-): TeamMember {
-  return {
-    userId: row.userId,
-    name: row.name,
-    year: row.year,
-    skill: skillLevel(row.skill, `Team member ${row.id}`),
-    joinedAt: iso(row.joinedAt),
-  };
-}
-
-function toPublicTeam(
-  row: typeof teams.$inferSelect,
-  members: TeamMember[],
-): Team {
-  return {
-    id: row.id,
-    eventId: row.eventId,
-    name: row.name,
-    kind: row.kind,
-    captainUserId: row.captainUserId,
-    joinCode: row.joinCode,
-    joinCodeLocked: row.joinCodeLocked,
-    members,
   };
 }
 
@@ -160,7 +126,7 @@ export async function getEvent(id: string): Promise<PublicFestivalEvent | null> 
 
 export async function getPublishedTeamSet(
   eventId: string,
-): Promise<TeamSet | null> {
+): Promise<PublicTeamSet | null> {
   "use cache";
   cacheLife(catalogCacheLife);
   cacheTag(tags.teams(eventId));
@@ -173,32 +139,31 @@ export async function getPublishedTeamSet(
   if (!row) return null;
 
   const teamRows = await db
-    .select()
+    .select({ id: teams.id, name: teams.name })
     .from(teams)
     .where(eq(teams.eventId, eventId))
     .orderBy(asc(teams.name));
   const memberRows = await db
-    .select()
+    .select({ teamId: teamMembers.teamId, name: teamMembers.name, year: teamMembers.year })
     .from(teamMembers)
     .where(and(eq(teamMembers.eventId, eventId), isNull(teamMembers.removedAt)))
     .orderBy(asc(teamMembers.joinedAt));
-  const membersByTeam = new Map<string, TeamMember[]>();
+  const membersByTeam = new Map<string, PublicTeam["members"]>();
   for (const memberRow of memberRows) {
     const members = membersByTeam.get(memberRow.teamId) ?? [];
-    members.push(toPublicTeamMember(memberRow));
+    members.push({ name: memberRow.name, year: memberRow.year });
     membersByTeam.set(memberRow.teamId, members);
   }
-  const eventTeams = teamRows.map((teamRow) =>
-    toPublicTeam(teamRow, membersByTeam.get(teamRow.id) ?? []),
-  );
-  const generatedByRole =
-    row.generatedById === null && row.generatedByName === null ? null : "admin";
-  return toPublicTeamSet(row, eventTeams, generatedByRole);
+  const eventTeams: PublicTeam[] = teamRows.map((teamRow) => ({
+    name: teamRow.name,
+    members: membersByTeam.get(teamRow.id) ?? [],
+  }));
+  return toPublicTeamSet(row, eventTeams);
 }
 
 export async function getPublishedResult(
   eventId: string,
-): Promise<EventResult | null> {
+): Promise<PublicEventResult | null> {
   "use cache";
   cacheLife(catalogCacheLife);
   cacheTag(tags.results(eventId));
@@ -218,7 +183,7 @@ export async function getPublishedResult(
   return toPublicEventResult(row, placements);
 }
 
-export async function getApprovedAlumni(): Promise<AlumniProfile[]> {
+export async function getApprovedAlumni(): Promise<PublicAlumniProfile[]> {
   "use cache";
   cacheLife(catalogCacheLife);
   cacheTag(tags.alumni);
@@ -262,12 +227,6 @@ export async function getCommunityMemberCount(): Promise<number> {
   return row.count;
 }
 
-export interface SeatSnapshot {
-  taken: number;
-  capacity: number | null;
-  full: boolean;
-}
-
 export async function getSeatSnapshot(eventId: string): Promise<SeatSnapshot> {
   "use cache";
   cacheLife({ stale: 15, revalidate: 15, expire: 60 });
@@ -302,20 +261,26 @@ export async function getSeatSnapshot(eventId: string): Promise<SeatSnapshot> {
 
 export async function getDefaultTermId(): Promise<string | null> {
   "use cache";
-  cacheLife({ stale: 3600, revalidate: 3600, expire: 86400 });
+  cacheLife({ stale: 60, revalidate: 900, expire: 3600 });
   cacheTag(tags.catalog);
 
   const currentTerm = getCurrentTerm(await getTerms(), new Date());
   return currentTerm?.id ?? null;
 }
 
-export async function getFeaturedCandidates(): Promise<PublicFestivalEvent[]> {
+export async function getDefaultTermIdFromTerms(terms: Term[]): Promise<string | null> {
   "use cache";
   cacheLife({ stale: 60, revalidate: 900, expire: 3600 });
   cacheTag(tags.catalog);
 
-  const events = await getEvents();
-  const cutoff = Date.now() - 12 * 60 * 60 * 1000;
+  return getCurrentTerm(terms, new Date())?.id ?? null;
+}
+
+function selectFeaturedCandidates(
+  events: PublicFestivalEvent[],
+  now: Date,
+): PublicFestivalEvent[] {
+  const cutoff = now.getTime() - 12 * 60 * 60 * 1000;
   const byEffectiveStart = (
     first: PublicFestivalEvent,
     second: PublicFestivalEvent,
@@ -344,4 +309,22 @@ export async function getFeaturedCandidates(): Promise<PublicFestivalEvent[]> {
   }
 
   return candidates.sort(byEffectiveStart);
+}
+
+export async function getFeaturedCandidatesFromEvents(
+  events: PublicFestivalEvent[],
+): Promise<PublicFestivalEvent[]> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 900, expire: 3600 });
+  cacheTag(tags.catalog);
+
+  return selectFeaturedCandidates(events, new Date());
+}
+
+export async function getFeaturedCandidates(): Promise<PublicFestivalEvent[]> {
+  "use cache";
+  cacheLife({ stale: 60, revalidate: 900, expire: 3600 });
+  cacheTag(tags.catalog);
+
+  return selectFeaturedCandidates(await getEvents(), new Date());
 }

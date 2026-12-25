@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import FacultyAdvisorCard from "@/components/about/FacultyAdvisorCard";
 import { site } from "@/config/site";
-import { getCoreTeam } from "@/lib/data";
+import { coreTeam, publicReads } from "@/lib/data";
 import type { CoreTeamProfile } from "@/lib/types";
 
 const cohorts: readonly CoreTeamProfile["cohort"][] = [
@@ -43,7 +43,7 @@ function TeamCard({ member }: { member: CoreTeamProfile }) {
 }
 
 export default async function AboutPage() {
-  const team = await getCoreTeam();
+  const advisor = await publicReads.getFacultyAdvisor();
 
   return (
     <main>
@@ -130,7 +130,7 @@ export default async function AboutPage() {
 
           <div className="space-y-12">
             {cohorts.map((cohort) => {
-              const cohortMembers = team.filter((member) => member.cohort === cohort);
+              const cohortMembers = coreTeam.filter((member) => member.cohort === cohort);
               if (cohortMembers.length === 0) return null;
               const cohortHeadingId = `cohort-${cohort.toLowerCase().replace(/\s+/g, "-")}`;
 
@@ -151,7 +151,7 @@ export default async function AboutPage() {
               );
             })}
           </div>
-          <FacultyAdvisorCard />
+          <FacultyAdvisorCard advisorName={advisor?.name ?? null} />
         </div>
       </section>
 

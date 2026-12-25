@@ -3,12 +3,12 @@ import { ArrowDownRight } from "lucide-react";
 import AlumniDirectory from "@/components/community/AlumniDirectory";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { site, siteConfig } from "@/config/site";
-import { getApprovedAlumni } from "@/lib/data";
+import { publicReads } from "@/lib/data";
 import { notFound } from "next/navigation";
 
 export default async function AlumniPage() {
   if (!siteConfig.features.alumniDirectory) notFound();
-  const profiles = await getApprovedAlumni();
+  const profiles = await publicReads.getApprovedAlumni();
 
   return (
     <main className="bg-bg px-5 py-12 sm:px-8 sm:py-16 lg:px-12">

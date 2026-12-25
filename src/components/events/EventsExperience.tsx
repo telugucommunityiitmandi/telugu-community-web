@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Clock3, MapPin } from "lucide-react";
 import type {
-  Festival,
-  FestivalEvent,
   MomentItem,
+  PublicCatalog,
+  PublicFestival,
+  PublicFestivalEvent,
   Term,
   VolunteerArea,
 } from "@/lib/types";
@@ -18,7 +19,9 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Tabs } from "@/components/ui/Tabs";
 import { Te } from "@/components/ui/Te";
 import { volunteerSignup, volunteerWithdraw } from "@/lib/demo/actions";
-import { useLiveDemoData } from "@/lib/data";
+import { useDemoState, useHydrated } from "@/lib/demo/store";
+import { isDemo, useViewer } from "@/lib/seams/viewer";
+import { useLiveCatalog } from "@/lib/seams/live-catalog";
 import { formatIST, getCurrentTerm, getEffectiveTimes, getEventDisplayStatus, istDateKey, isWindowOpen } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { pickText } from "@/lib/lang";
@@ -35,7 +38,7 @@ const areas: { value: VolunteerArea; label: string }[] = [
 type ViewMode = "category" | "day";
 
 function EventCard({ event, now, compact = false }: {
-  event: FestivalEvent;
+  event: PublicFestivalEvent;
   now: Date | null;
   compact?: boolean;
 }) {
@@ -73,7 +76,7 @@ function EventCard({ event, now, compact = false }: {
           {status ? <StatusBadge status={status} /> : <span className="text-sm text-muted">Checking status…</span>}
         </div>
         {statusNotice && <div className="mt-3">{statusNotice}</div>}
-        <p className="mt-3 text-xs text-muted">Last updated by {event.updatedBy.name} · {formatIST(event.updatedAt)}</p>
+        <p className="mt-3 text-xs text-muted">Last updated by {event.updatedByName} · {formatIST(event.updatedAt)}</p>
       </article>
     );
   }
@@ -102,7 +105,7 @@ function EventCard({ event, now, compact = false }: {
       </div>
       {statusNotice && <div className="mx-5 mb-4 sm:mx-6">{statusNotice}</div>}
       <p className="px-5 pb-5 text-xs text-muted sm:px-6">
-        Last updated by {event.updatedBy.name} · {formatIST(event.updatedAt)}
+        Last updated by {event.updatedByName} · {formatIST(event.updatedAt)}
       </p>
     </article>
   );
@@ -112,12 +115,12 @@ function FestivalEvents({
   events,
   now,
 }: {
-  events: FestivalEvent[];
+  events: PublicFestivalEvent[];
   now: Date | null;
 }) {
   const [mode, setMode] = useState<ViewMode>("category");
   const categories = [...new Set(events.map((event) => event.category))];
-  const byDay = new Map<string, FestivalEvent[]>();
+  const byDay = new Map<string, PublicFestivalEvent[]>();
   for (const event of events) {
     const key = istDateKey(getEffectiveTimes(event).startsAt);
     byDay.set(key, [...(byDay.get(key) ?? []), event]);
@@ -174,14 +177,15 @@ function FestivalEvents({
   );
 }
 
-function VolunteerStrip({ festival, now }: { festival: Festival; now: Date | null }) {
-  const { state, hydrated } = useLiveDemoData();
-  const viewer = state.viewer;
+function VolunteerStrip({ festival, now }: { festival: PublicFestival; now: Date | null }) {
+  const state = useDemoState();
+  const hydrated = useHydrated();
+  const viewer = useViewer();
   const [area, setArea] = useState<VolunteerArea>("any");
   const [message, setMessage] = useState("");
-  const signup = state.volunteers.find((item) =>
+  const signup = isDemo ? state.volunteers.find((item) =>
     item.festivalId === festival.id && item.userId === viewer.id && item.withdrawnAt === null,
-  );
+  ) : undefined;
   const open = now ? isWindowOpen(festival.volunteerWindow, now) : false;
   const opensLater = now
     ? festival.volunteerWindow.override !== "closed"
@@ -198,7 +202,7 @@ function VolunteerStrip({ festival, now }: { festival: Festival; now: Date | nul
           : "Closed";
   const act = () => {
     setMessage("");
-    if (!now) return;
+    if (!isDemo || !now) return;
     const ctx = { viewer, now: now.toISOString() };
     const result = signup
       ? volunteerWithdraw(ctx, { festivalId: festival.id })
@@ -211,8 +215,14 @@ function VolunteerStrip({ festival, now }: { festival: Festival; now: Date | nul
       <span className="font-semibold">Volunteer</span>
       <span className="inline-flex min-h-8 items-center border border-border bg-surface px-2.5 text-xs font-semibold text-muted">{stateLabel}</span>
       {signup && <span className="text-muted">{areas.find((item) => item.value === signup.area)?.label}</span>}
-      {open && hydrated && viewer.role === "guest" && <span className="text-muted">Sign in to volunteer</span>}
-      {open && hydrated && viewer.role !== "guest" && (
+      {open && !isDemo && (
+        <Notice tone="info">
+          Sign-ups are being connected.
+          {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+        </Notice>
+      )}
+      {open && isDemo && hydrated && viewer.role === "guest" && <span className="text-muted">Sign in to volunteer</span>}
+      {open && isDemo && hydrated && viewer.role !== "guest" && (
         <>
           {!signup && (
             <Field label="Preferred area">
@@ -232,8 +242,8 @@ function VolunteerStrip({ festival, now }: { festival: Festival; now: Date | nul
 }
 
 function FestivalSection({ festival, events, now }: {
-  festival: Festival;
-  events: FestivalEvent[];
+  festival: PublicFestival;
+  events: PublicFestivalEvent[];
   now: Date | null;
 }) {
   const gallery = safeHttpUrl(festival.galleryUrl);
@@ -265,7 +275,7 @@ function FestivalSection({ festival, events, now }: {
   );
 }
 
-function FestivalIndexStrip({ festivals }: { festivals: Festival[] }) {
+function FestivalIndexStrip({ festivals }: { festivals: PublicFestival[] }) {
   if (festivals.length === 0) return null;
 
   return (
@@ -292,8 +302,8 @@ function FestivalIndexStrip({ festivals }: { festivals: Festival[] }) {
 
 function TermFestivals({ term, festivals, events, now }: {
   term: Term;
-  festivals: Festival[];
-  events: FestivalEvent[];
+  festivals: PublicFestival[];
+  events: PublicFestivalEvent[];
   now: Date | null;
 }) {
   return (
@@ -314,19 +324,27 @@ function TermFestivals({ term, festivals, events, now }: {
   );
 }
 
-export default function EventsExperience({ moments }: { moments: readonly MomentItem[] }) {
-  const { state, hydrated } = useLiveDemoData();
+export default function EventsExperience({
+  initialCatalog,
+  defaultTermId,
+  moments,
+}: {
+  initialCatalog: PublicCatalog;
+  defaultTermId: string | null;
+  moments: readonly MomentItem[];
+}) {
+  const catalog = useLiveCatalog(initialCatalog);
+  const hydrated = useHydrated();
   const now = useNow();
-  const terms = state.terms;
-  const festivals = state.festivals.filter((festival) => festival.deletedAt === null);
-  const events = state.events.filter((event) => event.deletedAt === null);
+  const { terms, festivals, events } = catalog;
   const currentTerm = now ? getCurrentTerm(terms, now) : null;
   const festivalGroups = terms.map((term) => ({
     term,
     festivals: festivals.filter((festival) => festival.termId === term.id)
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
   })).filter((group) => group.festivals.length > 0);
-  const primaryGroup = festivalGroups.find((group) => group.term.id === currentTerm?.id)
+  const primaryGroup = festivalGroups.find((group) => group.term.id === defaultTermId)
+    ?? festivalGroups.find((group) => group.term.id === currentTerm?.id)
     ?? festivalGroups[0];
   const archiveGroups = now
     ? festivalGroups
