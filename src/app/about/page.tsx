@@ -1,6 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, Mail, MapPin } from "lucide-react";
+import { ArrowUpRight, MapPin } from "lucide-react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import FacultyAdvisorCard from "@/components/about/FacultyAdvisorCard";
@@ -9,58 +8,36 @@ import { getCoreTeam } from "@/lib/data";
 import type { CoreTeamProfile } from "@/lib/types";
 
 const cohorts: readonly CoreTeamProfile["cohort"][] = [
-  "1st Year",
-  "2nd Year",
-  "3rd Year",
   "4th Year",
+  "3rd Year",
+  "2nd Year",
+  "1st Year",
 ];
 
-function monogram(name: string) {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((word) => word.charAt(0))
-    .join("")
-    .toUpperCase();
+const cohortCaptions: Record<CoreTeamProfile["cohort"], string> = {
+  "4th Year": "Organizes and runs campus events",
+  "3rd Year": "Assists with events and community work",
+  "2nd Year": "Assists with events and community work",
+  "1st Year": "Assists with events and community work",
+};
+
+function cohortMonogram(cohort: CoreTeamProfile["cohort"]) {
+  return `${cohort.charAt(0)}Y`;
 }
 
 function TeamCard({ member }: { member: CoreTeamProfile }) {
   return (
-    <SurfaceCard as="article" className="relative">
-      <div className="mb-6 flex items-start justify-between gap-4">
-        {member.photoUrl ? (
-          <Image
-            src={member.photoUrl}
-            alt=""
-            width={72}
-            height={72}
-            unoptimized
-            className="size-[4.5rem] rounded-full object-cover"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="serif flex size-[4.5rem] items-center justify-center rounded-full border border-[var(--gd)] bg-[var(--sf)] text-xl font-semibold text-[var(--ac)]"
-          >
-            {monogram(member.name)}
-          </span>
-        )}
-        {member.contactUrl && (
-          <a
-            href={member.contactUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Contact ${member.name}`}
-            className="flex size-10 items-center justify-center border border-[var(--bd)] transition-colors hover:border-[var(--ac)] hover:text-[var(--ac)]"
-          >
-            <Mail aria-hidden="true" size={17} />
-          </a>
-        )}
+    <SurfaceCard as="article" className="min-h-32">
+      <div className="mb-4 flex items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="serif flex size-10 shrink-0 items-center justify-center border border-border bg-surface text-sm font-semibold text-accent"
+        >
+          {cohortMonogram(member.cohort)}
+        </span>
+        <h3 className="serif text-lg font-semibold leading-tight">{member.name}</h3>
       </div>
-      <h3 className="serif text-2xl font-semibold leading-tight">{member.name}</h3>
-      <p className="cm mt-2 text-sm">{member.branch ?? "Branch details to be added"}</p>
-      <p className="eb mt-5">{member.role}</p>
-      <p className="cm mt-3 text-sm leading-6">{member.bio}</p>
+      <p className="cm text-sm leading-5">{member.branch ?? "Branch to be added"}</p>
     </SurfaceCard>
   );
 }
@@ -145,8 +122,9 @@ export default async function AboutPage() {
               One community, many hands.
             </h2>
             <p className="cm mt-4 leading-7">
-              Students across all four years share the work of welcoming,
-              organizing, and keeping our community connected.
+              Our committee has 5 members from each year. 4th-year students
+              organize and run campus events, while 1st, 2nd, and 3rd-year
+              students assist and support the work.
             </p>
           </div>
 
@@ -158,13 +136,13 @@ export default async function AboutPage() {
 
               return (
                 <section key={cohort} aria-labelledby={cohortHeadingId}>
-                  <div className="mb-5 flex items-center gap-4">
+                  <div className="mb-5">
                     <h3 id={cohortHeadingId} className="serif text-2xl font-semibold">
                       {cohort}
                     </h3>
-                    <span className="h-px flex-1 bg-[var(--bd)]" />
+                    <p className="cm mt-1 text-sm">{cohortCaptions[cohort]}</p>
                   </div>
-                  <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
                     {cohortMembers.map((member) => (
                       <TeamCard key={member.id} member={member} />
                     ))}
