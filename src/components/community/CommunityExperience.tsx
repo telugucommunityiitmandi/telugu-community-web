@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
@@ -18,6 +18,8 @@ import { can } from "@/lib/demo/permissions";
 import { isDemo, useViewer } from "@/lib/seams/viewer";
 import { graphemeLength } from "@/lib/grapheme";
 import type { ComplaintTarget } from "@/lib/types";
+import { submitComplaintAction } from "@/app/actions/complaints";
+import JoinCommunityReal from "@/components/community/JoinCommunityReal";
 
 const targets: { value: ComplaintTarget; label: string }[] = [
   { value: "event_or_festival", label: "Event or festival" },
@@ -65,6 +67,7 @@ function ComplaintRail({
   setCaseCodeInput,
   checkedStatus,
   checkMessage,
+  pending,
   onComplaintSubmit,
   onCaseCodeCheck,
 }: {
@@ -85,6 +88,7 @@ function ComplaintRail({
   setCaseCodeInput: (value: string) => void;
   checkedStatus: string | null;
   checkMessage: string;
+  pending: boolean;
   onComplaintSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCaseCodeCheck: (event: FormEvent<HTMLFormElement>) => void;
 }) {
@@ -253,22 +257,29 @@ function ComplaintRail({
               </p>
             </div>
 
-            {complaintError && (
+            {complaintError && isDemo && (
               <p className="text-sm text-accent" role="alert">
                 {complaintError}
               </p>
             )}
+            {complaintError && !isDemo && (
+              <Notice tone="error">{complaintError}</Notice>
+            )}
             <button
               className="btn bp w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               type="submit"
-              disabled={!isDemo || characterCount < 20 || characterCount > 3000}
+              disabled={
+                (!isDemo && (anonymous || pending))
+                || characterCount < 20
+                || characterCount > 3000
+              }
             >
               Send complaint <ArrowUpRight aria-hidden="true" size={17} />
             </button>
-            {!isDemo && (
+            {!isDemo && anonymous && (
               <Notice tone="info">
-                Sign-ups are being connected.
-                {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+                Anonymous complaint submission is not available yet.
+                {/* [DEV-PLACEHOLDER] remove in Prompt 5b */}
               </Notice>
             )}
           </form>
@@ -295,8 +306,8 @@ function ComplaintRail({
           </Field>
           {!isDemo && (
             <Notice tone="info">
-              Sign-ups are being connected.
-              {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+              Case-code status checks are not available yet.
+              {/* [DEV-PLACEHOLDER] remove in Prompt 5b */}
             </Notice>
           )}
           {checkedStatus && (
@@ -336,6 +347,7 @@ export default function CommunityExperience({
   const [checkedStatus, setCheckedStatus] = useState<string | null>(null);
   const [checkMessage, setCheckMessage] = useState("");
   const [communityMessage, setCommunityMessage] = useState("");
+  const [complaintPending, startComplaintTransition] = useTransition();
   const canConfidential = can(viewer, "confidential_complaint");
   const isAnonymous = anonymous || !canConfidential;
   const characterCount = graphemeLength(body.trim());
@@ -352,21 +364,34 @@ export default function CommunityExperience({
 
   async function handleComplaintSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isDemo) return;
     setComplaintError("");
     setCaseCode(null);
-    const result = await submitComplaint(actionContext(viewer), {
-      channel: isAnonymous ? "anonymous" : "confidential",
-      target,
-      body,
-    });
-    if (!result.ok) {
-      setComplaintError(result.message);
+    if (isDemo) {
+      const result = await submitComplaint(actionContext(viewer), {
+        channel: isAnonymous ? "anonymous" : "confidential",
+        target,
+        body,
+      });
+      if (!result.ok) {
+        setComplaintError(result.message);
+        return;
+      }
+      setCaseCode(result.data.caseCode);
+      setCopied(false);
+      setBody("");
       return;
     }
-    setCaseCode(result.data.caseCode);
-    setCopied(false);
-    setBody("");
+    if (isAnonymous) return;
+    startComplaintTransition(async () => {
+      const result = await submitComplaintAction({ target, body });
+      if (!result.ok) {
+        setComplaintError(result.message);
+        return;
+      }
+      setCaseCode(result.data.caseCode);
+      setCopied(false);
+      setBody("");
+    });
   }
 
   async function handleCaseCodeCheck(event: FormEvent<HTMLFormElement>) {
@@ -472,10 +497,7 @@ export default function CommunityExperience({
                   {isMember ? "Leave Community" : "Join Community"}
                 </button>
               ) : (
-                <Notice tone="info">
-                  Sign-ups are being connected.
-                  {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
-                </Notice>
+                <JoinCommunityReal />
               ) : (
                 <p className="mt-auto min-h-11 pt-3 font-semibold text-accent">
                   Sign in to join
@@ -509,6 +531,7 @@ export default function CommunityExperience({
             setCaseCodeInput={setCaseCodeInput}
             checkedStatus={checkedStatus}
             checkMessage={checkMessage}
+            pending={complaintPending}
             onComplaintSubmit={handleComplaintSubmit}
             onCaseCodeCheck={handleCaseCodeCheck}
           />

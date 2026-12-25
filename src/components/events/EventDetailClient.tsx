@@ -51,6 +51,7 @@ import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { Tabs } from "@/components/ui/Tabs";
 import { Te } from "@/components/ui/Te";
 import { ordinal } from "@/lib/labels";
+import RegisterPanelReal from "@/components/events/RegisterPanelReal";
 
 const PaymentQr = dynamic(() => import("@/components/events/PaymentQr"), { ssr: false });
 type Tab = "Overview" | "Register" | "Teams" | "Results";
@@ -320,19 +321,7 @@ function RegisterPanel({
       </div>
     );
   }
-  if (!isDemo) {
-    return (
-      <div className="space-y-4">
-        <RegistrationWindow event={event} now={now} />
-        <Capacity event={event} now={now} initialSeats={initialSeats} demoEvent={undefined} />
-        {event.payment && <p className="text-sm font-semibold">Fee: ₹{event.payment.amountInr}</p>}
-        <Notice tone="info">
-          Sign-ups are being connected.
-          {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
-        </Notice>
-      </div>
-    );
-  }
+  if (!isDemo) return <RegisterPanelReal event={event} />;
   if (!hydrated || viewer.role === "guest") {
     return (
       <>

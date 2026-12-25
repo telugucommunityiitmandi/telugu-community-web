@@ -43,6 +43,7 @@ export const tags = {
   results: (eventId: string) => `results:${eventId}`,
   alumni: "alumni",
   advisor: "advisor",
+  communityCount: "community-count",
   seats: (eventId: string) => `seats:${eventId}`,
 } as const;
 
@@ -218,6 +219,7 @@ export async function getFacultyAdvisor(): Promise<{ name: string } | null> {
 export async function getCommunityMemberCount(): Promise<number> {
   "use cache";
   cacheLife({ stale: 300, revalidate: 300, expire: 3600 });
+  cacheTag(tags.communityCount);
 
   const [row] = await db
     .select({ count: sql<number>`count(*)::int` })

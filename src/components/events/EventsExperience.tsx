@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowUpRight, Clock3, MapPin } from "lucide-react";
 import type {
   MomentItem,
@@ -26,6 +26,8 @@ import { formatIST, getCurrentTerm, getEffectiveTimes, getEventDisplayStatus, is
 import { useNow } from "@/lib/use-now";
 import { pickText } from "@/lib/lang";
 import { safeHttpUrl } from "@/lib/safe-url";
+import { getMyCommunityState } from "@/app/actions/community";
+import VolunteerControlReal from "@/components/events/VolunteerControlReal";
 
 const areas: { value: VolunteerArea; label: string }[] = [
   { value: "decoration", label: "Decoration" },
@@ -36,6 +38,25 @@ const areas: { value: VolunteerArea; label: string }[] = [
 ];
 
 type ViewMode = "category" | "day";
+type VolunteerState = {
+  viewerId: string;
+  areas: Record<string, VolunteerArea>;
+  error: string;
+};
+
+function volunteerStateFor(
+  viewerId: string,
+  result: Awaited<ReturnType<typeof getMyCommunityState>>,
+): VolunteerState {
+  if (!result.ok) return { viewerId, areas: {}, error: result.message };
+  return {
+    viewerId,
+    areas: Object.fromEntries(
+      result.data.volunteering.map((item) => [item.festivalId, item.area]),
+    ),
+    error: "",
+  };
+}
 
 function EventCard({ event, now, compact = false }: {
   event: PublicFestivalEvent;
@@ -177,7 +198,19 @@ function FestivalEvents({
   );
 }
 
-function VolunteerStrip({ festival, now }: { festival: PublicFestival; now: Date | null }) {
+function VolunteerStrip({
+  festival,
+  now,
+  currentArea,
+  onChanged,
+  loadError,
+}: {
+  festival: PublicFestival;
+  now: Date | null;
+  currentArea: VolunteerArea | null;
+  onChanged: () => void;
+  loadError: string;
+}) {
   const state = useDemoState();
   const hydrated = useHydrated();
   const viewer = useViewer();
@@ -200,6 +233,17 @@ function VolunteerStrip({ festival, now }: { festival: PublicFestival; now: Date
         : opensLater
           ? `Opens on ${formatIST(festival.volunteerWindow.opensAt, { dateStyle: "long" })}`
           : "Closed";
+  if (!isDemo) {
+    return (
+      <VolunteerControlReal
+        festivalId={festival.id}
+        windowOpen={open}
+        currentArea={currentArea}
+        onChanged={onChanged}
+        loadError={loadError}
+      />
+    );
+  }
   const act = () => {
     setMessage("");
     if (!isDemo || !now) return;
@@ -215,12 +259,6 @@ function VolunteerStrip({ festival, now }: { festival: PublicFestival; now: Date
       <span className="font-semibold">Volunteer</span>
       <span className="inline-flex min-h-8 items-center border border-border bg-surface px-2.5 text-xs font-semibold text-muted">{stateLabel}</span>
       {signup && <span className="text-muted">{areas.find((item) => item.value === signup.area)?.label}</span>}
-      {open && !isDemo && (
-        <Notice tone="info">
-          Sign-ups are being connected.
-          {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
-        </Notice>
-      )}
       {open && isDemo && hydrated && viewer.role === "guest" && <span className="text-muted">Sign in to volunteer</span>}
       {open && isDemo && hydrated && viewer.role !== "guest" && (
         <>
@@ -241,10 +279,20 @@ function VolunteerStrip({ festival, now }: { festival: PublicFestival; now: Date
   );
 }
 
-function FestivalSection({ festival, events, now }: {
+function FestivalSection({
+  festival,
+  events,
+  now,
+  volunteerAreas,
+  onVolunteerChanged,
+  volunteerStateError,
+}: {
   festival: PublicFestival;
   events: PublicFestivalEvent[];
   now: Date | null;
+  volunteerAreas: Record<string, VolunteerArea>;
+  onVolunteerChanged: () => void;
+  volunteerStateError: string;
 }) {
   const gallery = safeHttpUrl(festival.galleryUrl);
   return (
@@ -267,7 +315,13 @@ function FestivalSection({ festival, events, now }: {
           Photo gallery archive <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       )}
-      <VolunteerStrip festival={festival} now={now} />
+      <VolunteerStrip
+        festival={festival}
+        now={now}
+        currentArea={volunteerAreas[festival.id] ?? null}
+        onChanged={onVolunteerChanged}
+        loadError={volunteerStateError}
+      />
       {events.length > 0
         ? <FestivalEvents events={events} now={now} />
         : <p className="mt-5 text-sm text-muted">Event details will be shared soon.</p>}
@@ -300,11 +354,22 @@ function FestivalIndexStrip({ festivals }: { festivals: PublicFestival[] }) {
   );
 }
 
-function TermFestivals({ term, festivals, events, now }: {
+function TermFestivals({
+  term,
+  festivals,
+  events,
+  now,
+  volunteerAreas,
+  onVolunteerChanged,
+  volunteerStateError,
+}: {
   term: Term;
   festivals: PublicFestival[];
   events: PublicFestivalEvent[];
   now: Date | null;
+  volunteerAreas: Record<string, VolunteerArea>;
+  onVolunteerChanged: () => void;
+  volunteerStateError: string;
 }) {
   return (
     <section className="mt-8" aria-label={term.label}>
@@ -317,6 +382,9 @@ function TermFestivals({ term, festivals, events, now }: {
             festival={festival}
             events={events.filter((event) => event.festivalId === festival.id)}
             now={now}
+            volunteerAreas={volunteerAreas}
+            onVolunteerChanged={onVolunteerChanged}
+            volunteerStateError={volunteerStateError}
           />
         ))}
       </div>
@@ -336,6 +404,51 @@ export default function EventsExperience({
   const catalog = useLiveCatalog(initialCatalog);
   const hydrated = useHydrated();
   const now = useNow();
+  const viewer = useViewer();
+  const [volunteerState, setVolunteerState] = useState<VolunteerState | null>(null);
+  const refreshMyCommunityState = useCallback(async () => {
+    const viewerId = viewer.id;
+    if (!viewerId || (viewer.role !== "student" && viewer.role !== "admin")) return;
+    try {
+      const result = await getMyCommunityState();
+      setVolunteerState(volunteerStateFor(viewerId, result));
+    } catch {
+      setVolunteerState({
+        viewerId,
+        areas: {},
+        error: "Unable to load your volunteer sign-ups.",
+      });
+    }
+  }, [viewer.id, viewer.role]);
+  useEffect(() => {
+    if (!viewer.id || (viewer.role !== "student" && viewer.role !== "admin")) {
+      return;
+    }
+    if (isDemo) return;
+    const viewerId = viewer.id;
+    let active = true;
+    void getMyCommunityState()
+      .then((result) => {
+        if (active) setVolunteerState(volunteerStateFor(viewerId, result));
+      })
+      .catch(() => {
+        if (active) {
+          setVolunteerState({
+            viewerId,
+            areas: {},
+            error: "Unable to load your volunteer sign-ups.",
+          });
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [viewer.id, viewer.role]);
+  const activeVolunteerState = volunteerState?.viewerId === viewer.id
+    ? volunteerState
+    : null;
+  const volunteerAreas = activeVolunteerState?.areas ?? {};
+  const volunteerStateError = activeVolunteerState?.error ?? "";
   const { terms, festivals, events } = catalog;
   const currentTerm = now ? getCurrentTerm(terms, now) : null;
   const festivalGroups = terms.map((term) => ({
@@ -393,12 +506,15 @@ export default function EventsExperience({
           </div>
           <div id="panel-current" className="mt-3" role="tabpanel" aria-labelledby="tab-current" tabIndex={0} hidden={termView !== "current"}>
             {primaryGroup ? (
-              <TermFestivals
-                term={primaryGroup.term}
-                festivals={primaryGroup.festivals}
-                events={events}
-                now={now}
-              />
+                <TermFestivals
+                  term={primaryGroup.term}
+                  festivals={primaryGroup.festivals}
+                  events={events}
+                  now={now}
+                  volunteerAreas={volunteerAreas}
+                  onVolunteerChanged={refreshMyCommunityState}
+                  volunteerStateError={volunteerStateError}
+                />
             ) : (
               <div className="mt-6"><EmptyState title="Festival details will be announced soon." /></div>
             )}
@@ -409,6 +525,9 @@ export default function EventsExperience({
                 festivals={termFestivals}
                 events={events}
                 now={now}
+                volunteerAreas={volunteerAreas}
+                onVolunteerChanged={refreshMyCommunityState}
+                volunteerStateError={volunteerStateError}
               />
             ))}
           </div>
@@ -421,6 +540,9 @@ export default function EventsExperience({
                   festivals={termFestivals}
                   events={events}
                   now={now}
+                  volunteerAreas={volunteerAreas}
+                  onVolunteerChanged={refreshMyCommunityState}
+                  volunteerStateError={volunteerStateError}
                 />
               ))
             ) : (

@@ -258,7 +258,7 @@ export default function AlumniDirectory({
           ) : (
             <Notice tone="info">
               Sign-ups are being connected.
-              {/* [DEV-PLACEHOLDER] remove in Prompt 4 */}
+              {/* [DEV-PLACEHOLDER] remove in Prompt 5b */}
             </Notice>
           )}
         </div>

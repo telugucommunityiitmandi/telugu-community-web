@@ -307,6 +307,7 @@ export interface MyEventState {
     payeeName: string;
     payeeUpiId: string;
     amountInr: number;
+    reference: string;
   } | null;
   seats: SeatSnapshot;
 }
