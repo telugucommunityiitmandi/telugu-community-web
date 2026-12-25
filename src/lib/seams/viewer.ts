@@ -3,7 +3,7 @@
 import type { Viewer } from "@/lib/types";
 import { switchDemoViewer } from "@/lib/demo/actions";
 import { countUnreadComplaintsFor } from "@/lib/demo/visibility";
-import { getDemoSnapshot, useDemoState } from "@/lib/demo/store";
+import { getDemoSnapshot, useDemoState, useHydrated } from "@/lib/demo/store";
 import { useViewer as useDemoViewer } from "@/lib/demo/viewer";
 
 export const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
@@ -17,7 +17,9 @@ const guestViewer: Viewer = {
 };
 
 export function useViewer(): Viewer {
-  return useDemoViewer();
+  const viewer = useDemoViewer();
+  const hydrated = useHydrated();
+  return hydrated ? viewer : guestViewer;
 }
 
 export function useUnreadCount(): number {
