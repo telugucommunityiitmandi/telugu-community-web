@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowDownRight } from "lucide-react";
 import EventsExperience from "@/components/events/EventsExperience";
-import Muggu from "@/components/ui/Muggu";
+import { Te } from "@/components/ui/Te";
 import {
   getPastMoments,
   getSemesterCalendar,
@@ -15,12 +15,10 @@ export default async function EventsPage() {
 
   return (
     <>
-      <header className="relative overflow-hidden border-b border-[var(--bd)] bgp px-5 pb-16 pt-14 sm:px-8 sm:pb-20 sm:pt-20 lg:px-12">
-        <Muggu className="sp pointer-events-none absolute -right-20 -top-20 w-80 text-[var(--gd)] opacity-20 sm:right-8 sm:top-4 sm:w-[25rem]" />
+      <header className="relative overflow-hidden border-b border-border bg-bg px-5 pb-16 pt-14 sm:px-8 sm:pb-20 sm:pt-20 lg:px-12">
         <div className="relative z-10 mx-auto max-w-7xl">
           <p className="eb">
-            <span className="te mr-2 tracking-normal">వేడుకలు</span> •
-            Celebrations &amp; Events
+            <Te className="mr-2">వేడుకలు</Te> • Celebrations &amp; Events
           </p>
           <h1 className="serif mt-5 max-w-4xl text-[clamp(2.8rem,7vw,5.8rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
             Make room for a little celebration.
@@ -32,7 +30,7 @@ export default async function EventsPage() {
           <nav aria-label="Events page sections" className="mt-9 flex flex-wrap gap-3">
             {[
               ["Upcoming", "#upcoming"],
-              ["Past & Gallery", "#past"],
+              ["Archive", "#past"],
               ["Semester Calendar", "#calendar"],
             ].map(([label, href]) => (
               <Link className="btn bo px-4 py-2.5 text-sm" href={href} key={href}>
@@ -45,7 +43,7 @@ export default async function EventsPage() {
 
       <EventsExperience moments={moments} />
 
-      <section id="calendar" className="bgp scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
+      <section id="calendar" className="bg-bg scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
         <div className="mx-auto max-w-7xl">
           <div className="mb-10 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
             <div>
@@ -59,21 +57,21 @@ export default async function EventsPage() {
               shared closer to each gathering.
             </p>
           </div>
-          <ol className="border-t border-[var(--bd)]">
+          <ol className="border-t border-border">
             {calendar.map((item) => (
               <li
-                className="grid gap-3 border-b border-[var(--bd)] py-5 sm:grid-cols-[8rem_1fr] sm:gap-8 sm:py-6"
+                className="grid gap-3 border-b border-border py-5 sm:grid-cols-[8rem_1fr] sm:gap-8 sm:py-6"
                 key={item.id}
               >
                 <div className="flex items-center gap-3 sm:items-start">
                   <span
-                    className="mt-1.5 size-2.5 shrink-0 bg-[var(--gd)]"
+                    className="mt-1.5 size-2.5 shrink-0 bg-gold"
                     aria-hidden="true"
                   />
                   <span className="eb">{item.month}</span>
                 </div>
                 <div className="grid gap-2 md:grid-cols-[10rem_1fr] md:gap-8">
-                  <p className="text-sm font-semibold text-[var(--ac)]">{item.date}</p>
+                  <p className="text-sm font-semibold text-accent">{item.date}</p>
                   <div>
                     <h3 className="serif text-xl font-semibold sm:text-2xl">{item.title}</h3>
                     <p className="cm mt-1 max-w-3xl text-sm leading-6">

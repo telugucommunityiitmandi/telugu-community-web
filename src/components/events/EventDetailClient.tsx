@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, CalendarPlus, Copy } from "lucide-react";
 import type { AcademicYear, FestivalEvent, Registration, SkillLevel, Team } from "@/lib/types";
 import {
@@ -22,9 +22,16 @@ import { buildIcs, googleCalendarUrl } from "@/lib/ics";
 import { pickText } from "@/lib/lang";
 import { isFull, seatsTaken } from "@/lib/seats";
 import { safeHttpUrl } from "@/lib/safe-url";
-import { formatIST, getEventDisplayStatus, isEventRegistrationOpen, isWindowOpen } from "@/lib/time";
+import { formatIST, getEffectiveTimes, getEventDisplayStatus, isEventRegistrationOpen, isWindowOpen } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
 import { site } from "@/config/site";
+import { Field, Input, Select } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { SurfaceCard } from "@/components/ui/SurfaceCard";
+import { Tabs } from "@/components/ui/Tabs";
+import { Te } from "@/components/ui/Te";
+import { ordinal } from "@/lib/labels";
 
 const PaymentQr = dynamic(() => import("@/components/events/PaymentQr"), { ssr: false });
 type Tab = "Overview" | "Register" | "Teams" | "Results";
@@ -42,32 +49,17 @@ const paymentLabels: Record<string, string> = {
 };
 const calendarNote = "Calendar copies don't update if the schedule changes; check this page.";
 
-function StatusBadge({ event, now }: { event: FestivalEvent; now: Date }) {
-  const status = getEventDisplayStatus(event, now);
-  const label = event.manualStatus === "cancelled"
-    ? "Cancelled"
-    : status.computed === "live"
-      ? "Live Now"
-      : status.computed === "completed"
-        ? "Completed"
-        : "Upcoming";
-  const manual = event.manualStatus === "delayed" ? "Delayed"
-    : event.manualStatus === "rescheduled" ? "Rescheduled" : null;
-  return (
-    <div className="flex flex-wrap gap-2 text-sm font-semibold">
-      <span className="inline-flex min-h-9 items-center border border-[var(--bd)] bg-[var(--sf)] px-3">{label}</span>
-      {manual && <span className="inline-flex min-h-9 items-center border border-[var(--gd)] px-3">{manual}</span>}
-    </div>
-  );
-}
-
 function StatusBanner({ event, now }: { event: FestivalEvent; now: Date }) {
   const status = getEventDisplayStatus(event, now);
   if (!status.showBanner) return null;
   return (
-    <div className="mt-5 border-l-4 border-[var(--ac)] bg-[var(--sf)] p-4 text-sm leading-6">
-      <strong className="mr-2">{event.manualStatus === "cancelled" ? "Cancelled" : event.manualStatus === "delayed" ? "Delayed" : "Rescheduled"}</strong>
+    <div className="mt-5">
+      <Notice
+        tone={event.manualStatus === "cancelled" ? "error" : "warning"}
+        title={event.manualStatus === "cancelled" ? "Cancelled" : event.manualStatus === "delayed" ? "Delayed" : "Rescheduled"}
+      >
       {event.statusNote ? pickText(event.statusNote, "en") : "Please check this page for the latest event details."}
+      </Notice>
     </div>
   );
 }
@@ -107,7 +99,7 @@ function CalendarActions({ event }: { event: FestivalEvent }) {
   );
 }
 
-function Overview({ event, now }: { event: FestivalEvent; now: Date }) {
+function Overview({ event }: { event: FestivalEvent }) {
   return (
     <div>
       <p className="max-w-3xl text-base leading-7 text-[var(--mu)]">{pickText(event.description, "en")}</p>
@@ -131,7 +123,6 @@ function Overview({ event, now }: { event: FestivalEvent; now: Date }) {
         )}
       </div>
       <CalendarActions event={event} />
-      <StatusBanner event={event} now={now} />
     </div>
   );
 }
@@ -200,17 +191,15 @@ function PaymentDetails({ event, registration, viewerId, ctx }: {
       </div>
       {payment.status === "awaiting_utr" || payment.status === "rejected" ? (
         <div className="mt-5 flex flex-wrap items-end gap-3">
-          <label className="grid gap-1 text-sm font-medium">
-            12-digit UTR
-            <input
-              className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3 font-normal"
+          <Field label="12-digit UTR">
+            <Input
               inputMode="numeric"
               maxLength={12}
               pattern="[0-9]{12}"
               value={utr}
               onChange={(event) => setUtr(event.target.value.replace(/\D/g, "").slice(0, 12))}
             />
-          </label>
+          </Field>
           <button className="btn bo min-h-11 px-4 py-2.5 text-sm" disabled={!/^\d{12}$/.test(utr)} onClick={submit} type="button">Submit UTR</button>
         </div>
       ) : null}
@@ -389,19 +378,21 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
           <form className="border border-[var(--bd)] bg-[var(--sf)] p-5" onSubmit={(event) => { event.preventDefault(); create(); }}>
             <h3 className="serif text-2xl font-semibold">Create a team</h3>
             <p className="mt-1 text-sm leading-6 text-[var(--mu)]">You’ll be the captain. Share the 6-character code with teammates; they join with their own demo student account.</p>
-            <label className="mt-4 grid gap-1 text-sm font-medium">
-              Team name
-              <input className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3 font-normal" maxLength={50} minLength={2} required value={teamName} onChange={(event) => setTeamName(event.target.value)} />
-            </label>
+            <div className="mt-4">
+              <Field label="Team name">
+                <Input maxLength={50} minLength={2} required value={teamName} onChange={(event) => setTeamName(event.target.value)} />
+              </Field>
+            </div>
             <button className="btn bp mt-4 min-h-11 px-4 py-2.5 text-sm" disabled={!open || full} type="submit">Create team</button>
           </form>
           <form className="border border-[var(--bd)] bg-[var(--sf)] p-5" onSubmit={(event) => { event.preventDefault(); join(); }}>
             <h3 className="serif text-2xl font-semibold">Join a team</h3>
             <p className="mt-1 text-sm leading-6 text-[var(--mu)]">Enter the code shared by the captain. No one else’s email is needed.</p>
-            <label className="mt-4 grid gap-1 text-sm font-medium">
-              6-character join code
-              <input className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3 uppercase tracking-widest" maxLength={6} minLength={6} required value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} />
-            </label>
+            <div className="mt-4">
+              <Field label="6-character join code">
+                <Input className="uppercase tracking-widest" maxLength={6} minLength={6} required value={joinCode} onChange={(event) => setJoinCode(event.target.value.toUpperCase())} />
+              </Field>
+            </div>
             <button className="btn bo mt-4 min-h-11 px-4 py-2.5 text-sm" disabled={!open || joinCode.length !== 6} type="submit">Join team</button>
           </form>
         </div>
@@ -421,26 +412,23 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
             <div className="mt-5">
               <Capacity event={event} now={now} />
               <div className="mt-4 flex flex-wrap items-end gap-4">
-                <label className="grid gap-1 text-sm font-medium">
-                  Academic year
-                  <select className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3" value={year} onChange={(event) => setYear(event.target.value as AcademicYear)}>
+                <Field label="Academic year">
+                  <Select value={year} onChange={(event) => setYear(event.target.value as AcademicYear)}>
                     {years.map((item) => <option key={item} value={item}>{item}</option>)}
-                  </select>
-                </label>
+                  </Select>
+                </Field>
                 {mode === "core_teams" && (
                   <>
-                    <label className="grid gap-1 text-sm font-medium">
-                      Skill (1–3)
-                      <select className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3" value={skill} onChange={(event) => setSkill(Number(event.target.value) as SkillLevel)}>
+                    <Field label="Skill (1–3)">
+                      <Select value={skill} onChange={(event) => setSkill(Number(event.target.value) as SkillLevel)}>
                         {skillLevels.map((item) => <option key={item} value={item}>{item}</option>)}
-                      </select>
-                    </label>
-                    <label className="grid gap-1 text-sm font-medium">
-                      Playing role
-                      <select className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3" value={playingRole} onChange={(event) => setPlayingRole(event.target.value)}>
+                      </Select>
+                    </Field>
+                    <Field label="Playing role">
+                      <Select value={playingRole} onChange={(event) => setPlayingRole(event.target.value)}>
                         {playingRoles.map((item) => <option key={item}>{item}</option>)}
-                      </select>
-                    </label>
+                      </Select>
+                    </Field>
                   </>
                 )}
                 <button className="btn bp min-h-11 px-4 py-2.5 text-sm" disabled={!open || full} onClick={submit} type="button">{full ? "Full" : "Register"}</button>
@@ -456,14 +444,14 @@ function RegisterPanel({ event, now }: { event: FestivalEvent; now: Date }) {
 }
 
 function TeamsPanel({ teams, event }: { teams: Team[] | undefined; event: FestivalEvent }) {
-  if (!teams?.length) return <p className="border-l-4 border-[var(--gd)] bg-[var(--sf)] p-4">Teams will be published after registration closes.</p>;
+  if (!teams?.length) return <Notice tone="info">Teams will be published after registration closes.</Notice>;
   return (
     <div className="space-y-5">
       {teams.filter((team) => team.kind === "core" || team.kind === "self").map((team) => (
-        <article className="border border-[var(--bd)] bg-[var(--sf)] p-5" key={team.id}>
+        <article className="border border-border bg-surface p-5" key={team.id}>
           <h3 className="serif text-2xl font-semibold">{team.name}</h3>
-          <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-            {team.members.map((member) => <li className="border-t border-[var(--bd)] py-2 text-sm" key={member.userId}>{member.name} <span className="text-[var(--mu)]">· {member.year}</span></li>)}
+          <ul className="mt-3 grid gap-x-5 sm:grid-cols-2">
+            {team.members.map((member) => <li className="min-h-11 border-t border-border py-3 text-sm" key={member.userId}>{member.name} <span className="text-muted">· {member.year}</span></li>)}
           </ul>
         </article>
       ))}
@@ -473,20 +461,120 @@ function TeamsPanel({ teams, event }: { teams: Team[] | undefined; event: Festiv
 }
 
 function ResultsPanel({ result }: { result: ReturnType<typeof useLiveDemoData>["state"]["results"][number] | undefined }) {
-  if (!result?.published) return <p className="border-l-4 border-[var(--gd)] bg-[var(--sf)] p-4">Results have not been published yet.</p>;
+  if (!result?.published) return <Notice tone="info">Results have not been published yet.</Notice>;
   return (
     <div>
-      {result.summary && <p className="mb-5 leading-7 text-[var(--mu)]">{pickText(result.summary, "en")}</p>}
-      <ol className="divide-y divide-[var(--bd)] border-y border-[var(--bd)]">
+      {result.summary && <p className="mb-5 max-w-3xl leading-7 text-muted">{pickText(result.summary, "en")}</p>}
+      <ol className="divide-y divide-border border-y border-border">
         {result.placements.map((placement) => (
-          <li className="grid min-h-14 grid-cols-[3rem_1fr_auto] items-center gap-3" key={`${placement.rank}-${placement.label}`}>
-            <span className="serif text-2xl text-[var(--ac)]">#{placement.rank}</span>
+          <li className="grid min-h-16 grid-cols-[3.5rem_1fr_auto] items-center gap-3" key={`${placement.rank}-${placement.label}`}>
+            <span className="inline-flex min-h-9 items-center justify-center border border-gold-text bg-gold-soft px-2 text-sm font-semibold text-gold-text">{ordinal(placement.rank)}</span>
             <span className="font-semibold">{placement.label}</span>
-            {placement.score && <span className="text-sm text-[var(--mu)]">{placement.score}</span>}
+            {placement.score && <span className="text-sm text-muted">{placement.score}</span>}
           </li>
         ))}
       </ol>
     </div>
+  );
+}
+
+function EventSummaryRail({ event, now, onRegister }: {
+  event: FestivalEvent;
+  now: Date;
+  onRegister: () => void;
+}) {
+  const { state } = useLiveDemoData();
+  const times = getEffectiveTimes(event);
+  const registration = state.registrations.find((item) =>
+    item.eventId === event.id
+    && item.userId === state.viewer.id
+    && item.status === "active",
+  );
+  const team = state.teamSets
+    .find((item) => item.eventId === event.id)
+    ?.teams.find((item) => item.members.some((member) => member.userId === state.viewer.id));
+  const ownStatus = team?.captainUserId === state.viewer.id
+    ? `Team captain · ${team.name}`
+    : team
+      ? `Team member · ${team.name}`
+      : registration?.payment?.status === "awaiting_utr"
+        ? "Awaiting UTR"
+        : registration?.payment?.status === "verified"
+          ? "Verified"
+          : registration
+            ? "Registered"
+            : "Not registered";
+  const capacity = event.registration.mode === "individual"
+    || event.registration.mode === "core_teams"
+    || event.registration.mode === "self_teams"
+    ? event.registration.maxCapacity
+    : null;
+  const capacityTaken = capacity !== null
+    ? seatsTaken(event, state.registrations, now)
+    : 0;
+  const full = capacity !== null && capacityTaken >= capacity;
+
+  return (
+    <aside className="order-1 lg:col-span-4 lg:order-2 lg:sticky lg:top-24 lg:self-start" aria-label="Event summary">
+      <SurfaceCard className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="eb">Event details</h2>
+          <StatusBadge status={getEventDisplayStatus(event, now)} />
+        </div>
+        <StatusBanner event={event} now={now} />
+        <dl className="space-y-4 text-sm">
+          <div>
+            <dt className="font-semibold">Date &amp; time (IST)</dt>
+            <dd className="mt-1 text-muted">{formatIST(times.startsAt, { dateStyle: "full" })}</dd>
+            <dd className="text-muted">{formatIST(times.startsAt, { hour: "numeric", minute: "2-digit" })} – {formatIST(times.endsAt, { hour: "numeric", minute: "2-digit" })}</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Venue</dt>
+            <dd className="mt-1 text-muted">{pickText(event.venue, "en")}</dd>
+          </div>
+          {capacity !== null && (
+            <div>
+              <div className="flex justify-between gap-3">
+                <dt className="font-semibold">Seats</dt>
+                <dd className={full ? "font-semibold text-accent" : "text-muted"}>
+                  {full ? "Full" : `${capacityTaken} / ${capacity} seats`}
+                </dd>
+              </div>
+              <div
+                className="mt-2 h-2 bg-surface"
+                role="progressbar"
+                aria-label="Registration capacity"
+                aria-valuemin={0}
+                aria-valuemax={capacity}
+                aria-valuenow={Math.min(capacityTaken, capacity)}
+              >
+                <div
+                  className={`h-full ${full ? "bg-accent" : "bg-gold"}`}
+                  style={{ width: `${Math.min(100, (capacityTaken / capacity) * 100)}%` }}
+                />
+              </div>
+            </div>
+          )}
+          <div>
+            <dt className="font-semibold">Your status</dt>
+            <dd className="mt-1 text-muted">{ownStatus}</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Last updated</dt>
+            <dd className="mt-1 text-muted">By {event.updatedBy.name} · {formatIST(event.updatedAt)}</dd>
+          </div>
+          {event.payment && (
+            <div>
+              <dt className="font-semibold">Fee</dt>
+              <dd className="mt-1 text-muted">₹{event.payment.amountInr}</dd>
+            </div>
+          )}
+        </dl>
+        <button className="btn bp w-full px-4 py-2.5 text-sm" onClick={onRegister} type="button">
+          Go to Register
+        </button>
+      </SurfaceCard>
+    </aside>
   );
 }
 
@@ -506,25 +594,40 @@ export default function EventDetailClient({ id }: { id: string }) {
     ...(result || admin ? ["Results" as const] : []),
   ];
   const [activeTab, setActiveTab] = useState<Tab>("Overview");
-  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = availableTabs.indexOf(activeTab);
-    let next = index;
-    if (event.key === "ArrowRight") next = (index + 1) % availableTabs.length;
-    else if (event.key === "ArrowLeft") next = (index - 1 + availableTabs.length) % availableTabs.length;
-    else if (event.key === "Home") next = 0;
-    else if (event.key === "End") next = availableTabs.length - 1;
-    else return;
-    event.preventDefault();
-    setActiveTab(availableTabs[next]);
-    document.getElementById(`event-tab-${availableTabs[next].toLowerCase()}`)?.focus();
-  };
+  const availableTabKey = availableTabs.map((tab) => tab.toLowerCase()).join(",");
+
+  useEffect(() => {
+    const activateHashTab = () => {
+      const tabId = window.location.hash.slice(1).toLowerCase();
+      const tabIds = availableTabKey.split(",");
+      if (!tabIds.includes(tabId) || tabId === "overview") return;
+      const tabName: Record<string, Tab> = {
+        register: "Register",
+        teams: "Teams",
+        results: "Results",
+      };
+      const nextTab = tabName[tabId];
+      if (!nextTab) return;
+      setActiveTab(nextTab);
+      window.requestAnimationFrame(() => {
+        document.getElementById("event-tablist")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      });
+    };
+
+    activateHashTab();
+    window.addEventListener("hashchange", activateHashTab);
+    return () => window.removeEventListener("hashchange", activateHashTab);
+  }, [availableTabKey]);
 
   if (!hydrated || !now) {
-    return <main className="min-h-[65vh] bgp px-5 py-20 sm:px-8 lg:px-12"><p className="mx-auto max-w-4xl text-[var(--mu)]">Loading event details…</p></main>;
+    return <main className="min-h-[65vh] bg-bg px-5 py-20 sm:px-8 lg:px-12"><p className="mx-auto max-w-4xl text-muted">Loading event details…</p></main>;
   }
   if (!event) {
     return (
-      <main className="min-h-[65vh] bgp px-5 py-20 sm:px-8 lg:px-12">
+      <main className="min-h-[65vh] bg-bg px-5 py-20 sm:px-8 lg:px-12">
         <div className="mx-auto max-w-4xl">
           <p className="eb">Event not found</p>
           <h1 className="serif mt-3 text-4xl font-semibold">This event is no longer available.</h1>
@@ -535,54 +638,54 @@ export default function EventDetailClient({ id }: { id: string }) {
   }
 
   return (
-    <main className="bgp px-5 py-12 sm:px-8 sm:py-16 lg:px-12">
-      <div className="mx-auto max-w-5xl">
-        <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--ac)] underline underline-offset-4" href="/events"><ArrowLeft size={16} aria-hidden="true" /> All events</Link>
-        <header className="border-b border-[var(--bd)] pb-7 pt-7">
+    <main className="bg-bg px-5 py-12 sm:px-8 sm:py-16 lg:px-12">
+      <div className="mx-auto max-w-7xl">
+        <Link className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-accent underline underline-offset-4" href="/events"><ArrowLeft size={16} aria-hidden="true" /> All events</Link>
+        <header className="border-b border-border pb-7 pt-7">
           <p className="eb">{event.category.replace("_", " ")} · {site.name}</p>
           <h1 className="serif mt-3 text-4xl font-semibold leading-tight sm:text-6xl">{pickText(event.title, "en")}</h1>
-          {event.title.te && <p className="te mt-2 text-lg text-[var(--mu)] [letter-spacing:0] [line-height:1.6]">{event.title.te}</p>}
-          <p className="mt-3 text-sm text-[var(--mu)]">Last updated by {event.updatedBy.name} · {formatIST(event.updatedAt)}</p>
+          {event.title.te && <Te className="mt-2 text-lg text-muted">{event.title.te}</Te>}
           {gallery && festival && Date.parse(festival.endsAt) < now.getTime() && (
-            <a className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--ac)] underline underline-offset-4" href={gallery} target="_blank" rel="noopener noreferrer">
+            <a className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent underline underline-offset-4" href={gallery} target="_blank" rel="noopener noreferrer">
               Photo Gallery Archive <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           )}
-          <div className="mt-5"><StatusBadge event={event} now={now} /></div>
-          <StatusBanner event={event} now={now} />
         </header>
-        <div className="mt-7 border-b border-[var(--bd)]" role="tablist" aria-label="Event information">
-          <div className="flex gap-1 overflow-x-auto">
-            {availableTabs.map((tab) => (
-              <button
-                aria-controls={`event-panel-${tab.toLowerCase()}`}
-                aria-selected={activeTab === tab}
-                className={`min-h-12 shrink-0 border-b-2 px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gd)] ${activeTab === tab ? "border-[var(--ac)] text-[var(--ac)]" : "border-transparent text-[var(--mu)]"}`}
-                id={`event-tab-${tab.toLowerCase()}`}
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                onKeyDown={onTabKeyDown}
-                role="tab"
-                tabIndex={activeTab === tab ? 0 : -1}
-                type="button"
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+        <div className="mt-7 grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <section className="order-2 min-w-0 lg:col-span-8 lg:order-1" aria-label="Event information">
+            <div id="event-tablist" className="scroll-mt-24">
+              <Tabs
+                tabs={availableTabs.map((tab) => ({ id: tab.toLowerCase(), label: tab }))}
+                value={activeTab.toLowerCase()}
+                onChange={(value) => {
+                  const selected = availableTabs.find((tab) => tab.toLowerCase() === value);
+                  if (selected) setActiveTab(selected);
+                }}
+                label="Event information"
+              />
+            </div>
+            <section
+              aria-labelledby={`tab-${activeTab.toLowerCase()}`}
+              className="min-h-72 py-7"
+              id={`panel-${activeTab.toLowerCase()}`}
+              role="tabpanel"
+              tabIndex={0}
+            >
+              {activeTab === "Overview" && <Overview event={event} />}
+              {activeTab === "Register" && <RegisterPanel key={state.viewer.id ?? "guest"} event={event} now={now} />}
+              {activeTab === "Teams" && <TeamsPanel teams={publishedSet?.teams} event={event} />}
+              {activeTab === "Results" && <ResultsPanel result={result} />}
+            </section>
+          </section>
+          <EventSummaryRail
+            event={event}
+            now={now}
+            onRegister={() => {
+              setActiveTab("Register");
+              window.location.hash = "register";
+            }}
+          />
         </div>
-        <section
-          aria-labelledby={`event-tab-${activeTab.toLowerCase()}`}
-          className="min-h-72 py-7"
-          id={`event-panel-${activeTab.toLowerCase()}`}
-          role="tabpanel"
-          tabIndex={0}
-        >
-          {activeTab === "Overview" && <Overview event={event} now={now} />}
-          {activeTab === "Register" && <RegisterPanel key={state.viewer.id ?? "guest"} event={event} now={now} />}
-          {activeTab === "Teams" && <TeamsPanel teams={publishedSet?.teams} event={event} />}
-          {activeTab === "Results" && <ResultsPanel result={result} />}
-        </section>
       </div>
     </main>
   );

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Clock3, MapPin } from "lucide-react";
 import type {
   Festival,
@@ -10,6 +10,13 @@ import type {
   Term,
   VolunteerArea,
 } from "@/lib/types";
+import { DateTile } from "@/components/ui/DateTile";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Field, Select } from "@/components/ui/Field";
+import { Notice } from "@/components/ui/Notice";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Tabs } from "@/components/ui/Tabs";
+import { Te } from "@/components/ui/Te";
 import { volunteerSignup, volunteerWithdraw } from "@/lib/demo/actions";
 import { useLiveDemoData } from "@/lib/data";
 import { formatIST, getCurrentTerm, getEffectiveTimes, getEventDisplayStatus, istDateKey, isWindowOpen } from "@/lib/time";
@@ -27,70 +34,74 @@ const areas: { value: VolunteerArea; label: string }[] = [
 
 type ViewMode = "category" | "day";
 
-function StatusBadge({ event, now }: { event: FestivalEvent; now: Date }) {
-  const status = getEventDisplayStatus(event, now);
-  const label = event.manualStatus === "cancelled"
-    ? "Cancelled"
-    : status.computed === "live"
-      ? "Live Now"
-      : status.computed === "completed"
-        ? "Completed"
-        : "Upcoming";
-  const color = label === "Cancelled"
-    ? "border-[var(--ac)] text-[var(--ac)]"
-    : label === "Live Now"
-      ? "border-[var(--gd)] text-[var(--tx)]"
-      : "border-[var(--bd)] text-[var(--mu)]";
-  const manual = event.manualStatus === "delayed" ? "Delayed"
-    : event.manualStatus === "rescheduled" ? "Rescheduled" : null;
-
-  return (
-    <span className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-      <span className={`inline-flex min-h-8 items-center border px-2.5 ${color}`}>{label}</span>
-      {manual && (
-        <span className="inline-flex min-h-8 items-center border border-[var(--gd)] bg-[var(--sf)] px-2.5 text-[var(--mu)]">
-          {manual}
-        </span>
-      )}
-    </span>
+function EventCard({ event, now, compact = false }: {
+  event: FestivalEvent;
+  now: Date | null;
+  compact?: boolean;
+}) {
+  const status = now ? getEventDisplayStatus(event, now) : null;
+  const eventTitle = (
+    <Link
+      className="underline decoration-transparent underline-offset-4 hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      href={`/events/${encodeURIComponent(event.id)}`}
+    >
+      {pickText(event.title, "en")}
+    </Link>
   );
-}
+  const statusNotice = status?.showBanner ? (
+    <Notice
+      tone={event.manualStatus === "cancelled" ? "error" : "warning"}
+      title={event.manualStatus === "cancelled" ? "Cancelled" : event.manualStatus === "delayed" ? "Delayed" : "Rescheduled"}
+    >
+      {event.statusNote ? pickText(event.statusNote, "en") : "Please check this page for the latest event details."}
+    </Notice>
+  ) : null;
 
-function EventCard({ event, now }: { event: FestivalEvent; now: Date }) {
-  const status = getEventDisplayStatus(event, now);
+  if (compact) {
+    return (
+      <article className="py-4">
+        <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-start">
+          <div>
+            <p className="eb">{formatIST(status?.effectiveStartsAt ?? event.startsAt, { hour: "numeric", minute: "2-digit" })} · {event.category.replace("_", " ")}</p>
+            <h4 className="serif mt-1 text-xl font-semibold">{eventTitle}</h4>
+            {event.title.te && <Te className="mt-1 text-muted">{event.title.te}</Te>}
+            <p className="mt-2 flex items-start gap-2 text-sm text-muted">
+              <MapPin className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+              {pickText(event.venue, "en")}
+            </p>
+          </div>
+          {status ? <StatusBadge status={status} /> : <span className="text-sm text-muted">Checking status…</span>}
+        </div>
+        {statusNotice && <div className="mt-3">{statusNotice}</div>}
+        <p className="mt-3 text-xs text-muted">Last updated by {event.updatedBy.name} · {formatIST(event.updatedAt)}</p>
+      </article>
+    );
+  }
+
   return (
-    <article className="border border-[var(--bd)] bgp">
+    <article className="border border-border bg-bg">
       <div className="grid gap-4 p-5 sm:grid-cols-[1fr_auto] sm:items-start sm:p-6">
         <div>
           <p className="eb">{event.category.replace("_", " ")}</p>
           <h3 className="serif mt-2 text-2xl font-semibold leading-tight">
-            <Link className="underline decoration-transparent underline-offset-4 hover:decoration-[var(--ac)] focus-visible:outline-2 focus-visible:outline-[var(--gd)]" href={`/events/${encodeURIComponent(event.id)}`}>
-              {pickText(event.title, "en")}
-            </Link>
+            {eventTitle}
           </h3>
-          {event.title.te && (
-            <p className="te mt-1 text-[var(--mu)] [letter-spacing:0] [line-height:1.6]">{event.title.te}</p>
-          )}
+          {event.title.te && <Te className="mt-1 text-muted">{event.title.te}</Te>}
         </div>
-        <StatusBadge event={event} now={now} />
+        {status ? <StatusBadge status={status} /> : <span className="text-sm text-muted">Checking status…</span>}
       </div>
-      <div className="grid gap-3 border-t border-[var(--bd)] px-5 py-4 text-sm sm:grid-cols-2 sm:px-6">
-        <p className="flex items-start gap-2 text-[var(--mu)]">
-          <Clock3 className="mt-0.5 size-4 shrink-0 text-[var(--ac)]" aria-hidden="true" />
-          <span>{formatIST(status.effectiveStartsAt)} – {formatIST(status.effectiveEndsAt)}</span>
+      <div className="grid gap-3 border-t border-border px-5 py-4 text-sm sm:grid-cols-2 sm:px-6">
+        <p className="flex items-start gap-2 text-muted">
+          <Clock3 className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
+          <span>{formatIST(status?.effectiveStartsAt ?? event.startsAt)} – {formatIST(status?.effectiveEndsAt ?? event.endsAt)}</span>
         </p>
-        <p className="flex items-start gap-2 text-[var(--mu)]">
-          <MapPin className="mt-0.5 size-4 shrink-0 text-[var(--ac)]" aria-hidden="true" />
+        <p className="flex items-start gap-2 text-muted">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden="true" />
           <span>{pickText(event.venue, "en")}</span>
         </p>
       </div>
-      {status.showBanner && (
-        <div className="mx-5 mb-4 border-l-4 border-[var(--ac)] bg-[var(--sf)] px-4 py-3 text-sm sm:mx-6">
-          <strong className="mr-2">{event.manualStatus === "cancelled" ? "Cancelled" : event.manualStatus === "delayed" ? "Delayed" : "Rescheduled"}</strong>
-          {event.statusNote ? pickText(event.statusNote, "en") : "Please check this page for the latest event details."}
-        </div>
-      )}
-      <p className="px-5 pb-5 text-xs text-[var(--mu)] sm:px-6">
+      {statusNotice && <div className="mx-5 mb-4 sm:mx-6">{statusNotice}</div>}
+      <p className="px-5 pb-5 text-xs text-muted sm:px-6">
         Last updated by {event.updatedBy.name} · {formatIST(event.updatedAt)}
       </p>
     </article>
@@ -102,7 +113,7 @@ function FestivalEvents({
   now,
 }: {
   events: FestivalEvent[];
-  now: Date;
+  now: Date | null;
 }) {
   const [mode, setMode] = useState<ViewMode>("category");
   const categories = [...new Set(events.map((event) => event.category))];
@@ -114,14 +125,14 @@ function FestivalEvents({
 
   return (
     <div className="mt-6">
-      <div className="mb-5 flex flex-wrap gap-2" role="group" aria-label="Festival event layout">
+      <div className="mb-5 inline-flex flex-wrap gap-1 border border-border bg-surface p-1" role="group" aria-label="Festival event layout">
         {([
           ["category", "Category view"],
           ["day", "Day-wise schedule"],
         ] as const).map(([value, label]) => (
           <button
             key={value}
-            className={`min-h-11 border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gd)] ${mode === value ? "border-[var(--ac)] bg-[var(--ac)] text-[#FAF6F0]" : "border-[var(--bd)] text-[var(--tx)]"}`}
+            className={`min-h-11 border px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${mode === value ? "border-accent bg-accent text-on-inverse" : "border-transparent text-text hover:bg-bg"}`}
             type="button"
             aria-pressed={mode === value}
             onClick={() => setMode(value)}
@@ -146,13 +157,12 @@ function FestivalEvents({
       ) : (
         <div className="space-y-8">
           {[...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, dayEvents]) => (
-            <section className="border-l-2 border-[var(--gd)] pl-4 sm:pl-6" key={date}>
-              <h3 className="serif mb-4 text-2xl font-semibold">{formatIST(`${date}T00:00:00+05:30`, { dateStyle: "long" })}</h3>
-              <ol className="space-y-4">
+            <section key={date}>
+              <h3 className="serif border-b border-border pb-3 text-2xl font-semibold">{formatIST(`${date}T00:00:00+05:30`, { dateStyle: "long" })}</h3>
+              <ol className="divide-y divide-border border-y border-border">
                 {dayEvents.sort((a, b) => Date.parse(getEffectiveTimes(a).startsAt) - Date.parse(getEffectiveTimes(b).startsAt)).map((event) => (
-                  <li className="grid gap-2 sm:grid-cols-[10rem_1fr]" key={event.id}>
-                    <p className="pt-1 text-sm font-semibold text-[var(--ac)]">{formatIST(getEffectiveTimes(event).startsAt, { hour: "numeric", minute: "2-digit" })}</p>
-                    <EventCard event={event} now={now} />
+                  <li key={event.id}>
+                    <EventCard event={event} now={now} compact />
                   </li>
                 ))}
               </ol>
@@ -164,7 +174,7 @@ function FestivalEvents({
   );
 }
 
-function VolunteerStrip({ festival, now }: { festival: Festival; now: Date }) {
+function VolunteerStrip({ festival, now }: { festival: Festival; now: Date | null }) {
   const { state, hydrated } = useLiveDemoData();
   const viewer = state.viewer;
   const [area, setArea] = useState<VolunteerArea>("any");
@@ -172,9 +182,23 @@ function VolunteerStrip({ festival, now }: { festival: Festival; now: Date }) {
   const signup = state.volunteers.find((item) =>
     item.festivalId === festival.id && item.userId === viewer.id && item.withdrawnAt === null,
   );
-  const open = isWindowOpen(festival.volunteerWindow, now);
+  const open = now ? isWindowOpen(festival.volunteerWindow, now) : false;
+  const opensLater = now
+    ? festival.volunteerWindow.override !== "closed"
+      && Date.parse(festival.volunteerWindow.opensAt) > now.getTime()
+    : false;
+  const stateLabel = signup
+    ? "You’re signed up"
+    : !now
+      ? "Checking"
+      : open
+        ? "Open"
+        : opensLater
+          ? `Opens on ${formatIST(festival.volunteerWindow.opensAt, { dateStyle: "long" })}`
+          : "Closed";
   const act = () => {
     setMessage("");
+    if (!now) return;
     const ctx = { viewer, now: now.toISOString() };
     const result = signup
       ? volunteerWithdraw(ctx, { festivalId: festival.id })
@@ -183,57 +207,45 @@ function VolunteerStrip({ festival, now }: { festival: Festival; now: Date }) {
   };
 
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 border-y border-[var(--bd)] py-3 text-sm">
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-y border-border py-3 text-sm sm:flex-nowrap">
       <span className="font-semibold">Volunteer</span>
-      {!open ? (
-        festival.volunteerWindow.override !== "closed"
-          && Date.parse(festival.volunteerWindow.opensAt) > now.getTime()
-          ? <span className="text-[var(--mu)]">Opens on {formatIST(festival.volunteerWindow.opensAt, { dateStyle: "long" })}</span>
-          : <span className="text-[var(--mu)]">Closed</span>
-      ) : !hydrated || viewer.role === "guest" ? (
-        <span className="text-[var(--mu)]">Sign in to volunteer</span>
-      ) : (
+      <span className="inline-flex min-h-8 items-center border border-border bg-surface px-2.5 text-xs font-semibold text-muted">{stateLabel}</span>
+      {signup && <span className="text-muted">{areas.find((item) => item.value === signup.area)?.label}</span>}
+      {open && hydrated && viewer.role === "guest" && <span className="text-muted">Sign in to volunteer</span>}
+      {open && hydrated && viewer.role !== "guest" && (
         <>
           {!signup && (
-            <label className="flex min-h-11 items-center gap-2 text-[var(--mu)]">
-              Preferred area
-              <select
-                className="min-h-11 border border-[var(--bd)] bg-[var(--bg)] px-3 text-[var(--tx)] focus-visible:outline-2 focus-visible:outline-[var(--gd)]"
-                value={area}
-                onChange={(event) => setArea(event.target.value as VolunteerArea)}
-              >
+            <Field label="Preferred area">
+              <Select value={area} onChange={(event) => setArea(event.target.value as VolunteerArea)}>
                 {areas.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </select>
-            </label>
+              </Select>
+            </Field>
           )}
-          <button className="min-h-11 border border-[var(--ac)] px-4 font-semibold text-[var(--ac)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--gd)]" onClick={act} type="button">
+          <button className="btn bo px-4 py-2.5 text-sm" onClick={act} type="button">
             {signup ? "Withdraw" : "Sign up"}
           </button>
-          {signup && <span className="text-[var(--mu)]">You’re signed up · {areas.find((item) => item.value === signup.area)?.label}</span>}
         </>
       )}
-      {message && <span role="alert" className="text-[var(--ac)]">{message}</span>}
+      {message && <span role="alert" className="text-accent">{message}</span>}
     </div>
   );
 }
 
-function FestivalSection({ festival, events, term, now }: {
+function FestivalSection({ festival, events, now }: {
   festival: Festival;
   events: FestivalEvent[];
-  term: Term | undefined;
-  now: Date;
+  now: Date | null;
 }) {
   const gallery = safeHttpUrl(festival.galleryUrl);
   return (
-    <article className="border-t border-[var(--bd)] py-8 first:border-t-0">
+    <article id={`festival-${festival.id}`} className="scroll-mt-28 border-t border-border py-8 first:border-t-0">
       <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-start">
         <div>
-          {term && <p className="eb">{term.label}</p>}
-          <h2 className="serif mt-2 text-3xl font-semibold leading-tight sm:text-4xl">{pickText(festival.name, "en")}</h2>
-          {festival.name.te && <p className="te mt-1 text-[var(--mu)] [letter-spacing:0] [line-height:1.6]">{festival.name.te}</p>}
-          {festival.tagline && <p className="mt-2 text-[var(--mu)]">{pickText(festival.tagline, "en")}</p>}
+          <h3 className="serif text-3xl font-semibold leading-tight sm:text-4xl">{pickText(festival.name, "en")}</h3>
+          {festival.name.te && <Te className="mt-1 text-muted">{festival.name.te}</Te>}
+          {festival.tagline && <p className="mt-2 text-muted">{pickText(festival.tagline, "en")}</p>}
         </div>
-        <p className="text-sm font-medium text-[var(--ac)]">
+        <p className="text-sm font-medium text-accent">
           {formatIST(festival.startsAt, { dateStyle: "long" })}
           {istDateKey(festival.startsAt) !== istDateKey(festival.endsAt)
             ? ` – ${formatIST(festival.endsAt, { dateStyle: "long" })}`
@@ -241,15 +253,64 @@ function FestivalSection({ festival, events, term, now }: {
         </p>
       </div>
       {gallery && (
-        <a className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-[var(--ac)] underline underline-offset-4" href={gallery} target="_blank" rel="noopener noreferrer">
+        <a className="mt-3 inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-accent underline underline-offset-4" href={gallery} target="_blank" rel="noopener noreferrer">
           Photo gallery archive <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       )}
       <VolunteerStrip festival={festival} now={now} />
       {events.length > 0
         ? <FestivalEvents events={events} now={now} />
-        : <p className="mt-5 text-sm text-[var(--mu)]">Event details will be shared soon.</p>}
+        : <p className="mt-5 text-sm text-muted">Event details will be shared soon.</p>}
     </article>
+  );
+}
+
+function FestivalIndexStrip({ festivals }: { festivals: Festival[] }) {
+  if (festivals.length === 0) return null;
+
+  return (
+    <nav aria-label="Festivals in this term" className="mt-6 overflow-x-auto">
+      <ul className="flex w-max min-w-full gap-3 pb-2">
+        {festivals.map((festival) => (
+          <li key={festival.id}>
+            <a
+              className="flex min-h-16 min-w-56 items-center gap-3 border border-border bg-surface p-2.5 hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              href={`#festival-${festival.id}`}
+            >
+              <DateTile iso={festival.startsAt} />
+              <span className="grid">
+                <span className="font-semibold">{pickText(festival.name, "en")}</span>
+                {festival.name.te && <Te className="text-muted">{festival.name.te}</Te>}
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function TermFestivals({ term, festivals, events, now }: {
+  term: Term;
+  festivals: Festival[];
+  events: FestivalEvent[];
+  now: Date | null;
+}) {
+  return (
+    <section className="mt-8" aria-label={term.label}>
+      <h3 className="serif text-3xl font-semibold sm:text-4xl">{term.label}</h3>
+      <FestivalIndexStrip festivals={festivals} />
+      <div className="mt-5">
+        {festivals.map((festival) => (
+          <FestivalSection
+            key={festival.id}
+            festival={festival}
+            events={events.filter((event) => event.festivalId === festival.id)}
+            now={now}
+          />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -265,106 +326,103 @@ export default function EventsExperience({ moments }: { moments: readonly Moment
     festivals: festivals.filter((festival) => festival.termId === term.id)
       .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)),
   })).filter((group) => group.festivals.length > 0);
-  const primaryGroup = currentTerm
-    ? festivalGroups.find((group) => group.term.id === currentTerm.id)
-    : undefined;
-  const pastGroups = now
-    ? festivalGroups.filter((group) => group.term.id !== currentTerm?.id && Date.parse(group.term.endsAt) <= now.getTime())
+  const primaryGroup = festivalGroups.find((group) => group.term.id === currentTerm?.id)
+    ?? festivalGroups[0];
+  const archiveGroups = now
+    ? festivalGroups
+      .filter((group) => Date.parse(group.term.endsAt) <= now.getTime())
+      .sort((a, b) => Date.parse(b.term.startsAt) - Date.parse(a.term.startsAt))
     : [];
-  const otherGroups = festivalGroups.filter((group) =>
-    group !== primaryGroup && !pastGroups.includes(group),
+  const futureGroups = festivalGroups.filter((group) =>
+    group !== primaryGroup
+    && !archiveGroups.includes(group)
+    && (!now || Date.parse(group.term.startsAt) > now.getTime()),
   );
-  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [termView, setTermView] = useState<"current" | "archive">("current");
+
+  useEffect(() => {
+    const syncHash = () => {
+      if (window.location.hash === "#past") setTermView("archive");
+      if (window.location.hash === "#upcoming") setTermView("current");
+    };
+    syncHash();
+    window.addEventListener("hashchange", syncHash);
+    return () => window.removeEventListener("hashchange", syncHash);
+  }, []);
 
   return (
     <>
-      <section id="upcoming" className="scroll-mt-24 bgp px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
+      <section id="upcoming" className="scroll-mt-24 bg-bg px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="mx-auto max-w-7xl">
           <p className="eb">On the horizon</p>
           <h2 className="serif mt-3 max-w-3xl text-4xl font-semibold leading-tight sm:text-5xl">
             Gatherings worth looking forward to.
           </h2>
-          {!now || !hydrated ? (
-            <p className="mt-8 border-l-2 border-[var(--gd)] py-2 pl-4 text-[var(--mu)]" aria-live="polite">
-              Loading the live festival schedule…
-            </p>
-          ) : (
-            <div className="mt-8">
-              {primaryGroup && (
-                <section aria-label={`Current term: ${primaryGroup.term.label}`}>
-                  <p className="eb mb-5">{primaryGroup.term.label}</p>
-                  {primaryGroup.festivals.map((festival) => (
-                    <FestivalSection
-                      key={festival.id}
-                      festival={festival}
-                      term={primaryGroup.term}
-                      events={events.filter((event) => event.festivalId === festival.id)}
-                      now={now}
-                    />
-                  ))}
-                </section>
-              )}
-              {otherGroups.map(({ term, festivals: termFestivals }) => (
-                <section className="mt-10 border-t border-[var(--bd)] pt-7" key={term.id}>
-                  <p className="eb mb-5">{term.label}</p>
-                  {termFestivals.map((festival) => (
-                    <FestivalSection
-                      key={festival.id}
-                      festival={festival}
-                      term={term}
-                      events={events.filter((event) => event.festivalId === festival.id)}
-                      now={now}
-                    />
-                  ))}
-                </section>
-              ))}
-              {pastGroups.length > 0 && (
-                <section className="mt-10 border-t border-[var(--bd)] pt-7">
-                  <button
-                    className="flex min-h-11 items-center gap-3 text-left"
-                    type="button"
-                    aria-expanded={archiveOpen}
-                    onClick={() => setArchiveOpen((open) => !open)}
-                  >
-                    <span className="serif text-2xl font-semibold">Archive</span>
-                    <span className="text-sm text-[var(--mu)]">{archiveOpen ? "−" : "+"} {pastGroups.length} past terms</span>
-                  </button>
-                  {archiveOpen && (
-                    <div className="mt-4">
-                      {pastGroups.sort((a, b) => Date.parse(b.term.startsAt) - Date.parse(a.term.startsAt)).map(({ term, festivals: termFestivals }) => (
-                        <section key={term.id}>
-                          <p className="eb mb-5">{term.label}</p>
-                          {termFestivals.map((festival) => (
-                            <FestivalSection
-                              key={festival.id}
-                              festival={festival}
-                              term={term}
-                              events={events.filter((event) => event.festivalId === festival.id)}
-                              now={now}
-                            />
-                          ))}
-                        </section>
-                      ))}
-                    </div>
-                  )}
-                </section>
-              )}
-              {festivalGroups.length === 0 && <p className="mt-8 text-[var(--mu)]">Festival details will be announced soon.</p>}
-            </div>
-          )}
+          <div id="past" className="scroll-mt-24 mt-8">
+            <Tabs
+              tabs={[
+                { id: "current", label: "This semester" },
+                { id: "archive", label: "Archive" },
+              ]}
+              value={termView}
+              onChange={(value) => {
+                if (value !== "current" && value !== "archive") return;
+                setTermView(value);
+                window.history.replaceState(null, "", value === "archive" ? "#past" : "#upcoming");
+              }}
+              label="Festival term"
+            />
+          </div>
+          <div id="panel-current" className="mt-3" role="tabpanel" aria-labelledby="tab-current" tabIndex={0} hidden={termView !== "current"}>
+            {primaryGroup ? (
+              <TermFestivals
+                term={primaryGroup.term}
+                festivals={primaryGroup.festivals}
+                events={events}
+                now={now}
+              />
+            ) : (
+              <div className="mt-6"><EmptyState title="Festival details will be announced soon." /></div>
+            )}
+            {futureGroups.map(({ term, festivals: termFestivals }) => (
+              <TermFestivals
+                key={term.id}
+                term={term}
+                festivals={termFestivals}
+                events={events}
+                now={now}
+              />
+            ))}
+          </div>
+          <div id="panel-archive" className="mt-3" role="tabpanel" aria-labelledby="tab-archive" tabIndex={0} hidden={termView !== "archive"}>
+            {archiveGroups.length > 0 ? (
+              archiveGroups.map(({ term, festivals: termFestivals }) => (
+                <TermFestivals
+                  key={term.id}
+                  term={term}
+                  festivals={termFestivals}
+                  events={events}
+                  now={now}
+                />
+              ))
+            ) : (
+              <div className="mt-6"><EmptyState title="No past festival terms yet." description="Past festivals will appear here after their term ends." /></div>
+            )}
+          </div>
+          {!hydrated && <p className="sr-only" aria-live="polite">Loading saved demo updates.</p>}
         </div>
       </section>
-      <section id="past" className="scroll-mt-24 border-y border-[var(--bd)] bg-[var(--sf)] px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
+      <section className="border-y border-border bg-surface px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
         <div className="mx-auto max-w-7xl">
-          <p className="eb"><span className="te mr-2 [letter-spacing:0]">జ్ఞాపకాలు</span>Past gatherings</p>
+          <p className="eb"><Te className="mr-2">జ్ఞాపకాలు</Te>Past gatherings</p>
           <h2 className="serif mt-3 text-4xl font-semibold sm:text-5xl">Kamand moments, kept close.</h2>
           <div className="mt-8 grid gap-4 md:grid-cols-2">
             {moments.map((moment) => (
-              <article className="border border-[var(--bd)] bgp p-6" key={moment.id}>
+              <article className="border border-border bg-bg p-6" key={moment.id}>
                 <p className="eb">{moment.date} · {moment.category}</p>
                 <h3 className="serif mt-2 text-2xl font-semibold">{moment.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-[var(--mu)]">{moment.description}</p>
-                <p className="mt-4 text-sm text-[var(--mu)]">{moment.location}</p>
+                <p className="mt-2 text-sm leading-6 text-muted">{moment.description}</p>
+                <p className="mt-4 text-sm text-muted">{moment.location}</p>
               </article>
             ))}
           </div>
@@ -373,7 +431,7 @@ export default function EventsExperience({ moments }: { moments: readonly Moment
               {festivals.filter((festival) => Date.parse(festival.endsAt) < now.getTime()).map((festival) => {
                 const url = safeHttpUrl(festival.galleryUrl);
                 return url ? (
-                  <a className="inline-flex min-h-11 items-center gap-1 font-semibold text-[var(--ac)] underline underline-offset-4" href={url} key={festival.id} target="_blank" rel="noopener noreferrer">
+                  <a className="inline-flex min-h-11 items-center gap-1 font-semibold text-accent underline underline-offset-4" href={url} key={festival.id} target="_blank" rel="noopener noreferrer">
                     {pickText(festival.name, "en")} photo archive <ArrowUpRight size={16} aria-hidden="true" />
                   </a>
                 ) : null;
