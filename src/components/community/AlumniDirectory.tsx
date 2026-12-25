@@ -7,6 +7,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { Notice } from "@/components/ui/Notice";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
+import { site } from "@/config/site";
 import { submitAlumniProfile } from "@/lib/demo/actions";
 import { useDemoState, useHydrated } from "@/lib/demo/store";
 import { useViewer } from "@/lib/demo/viewer";
@@ -231,7 +232,7 @@ export default function AlumniDirectory({
           </h2>
           <p className="cm mt-3 leading-7">
             Browse alumni who have opted in to share their experience with the
-            Telugu Community.
+            {site.name}.
           </p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">

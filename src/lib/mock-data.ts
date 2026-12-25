@@ -155,7 +155,7 @@ export const semesterCalendar: readonly SemesterCalendarItem[] = [
     month: "August",
     date: "To be announced",
     title: "Freshers' Gathering",
-    description: "A friendly introduction to Telugu Community and campus life.",
+    description: `A friendly introduction to ${site.name} and campus life.`,
   },
   {
     id: "sep-2027",
@@ -223,7 +223,7 @@ export const freshersGuide: readonly GuideSection[] = [
     introduction:
       "You do not need to figure everything out on day one. Telugu students across batches help incoming students feel at home, especially during orientation week.",
     tips: [
-      "Look out for the Telugu Community during orientation week for introductions, campus pointers, and a familiar face.",
+      `Look out for ${site.name} during orientation week for introductions, campus pointers, and a familiar face.`,
       "Reach out to current cohort representatives or join a community meetup to connect with students from Telangana and Andhra Pradesh.",
       "Ask seniors for practical pointers, and confirm academic, travel, and administrative details with official IIT Mandi sources.",
       "Join the official student and hostel communication channels shared by the institute for time-sensitive updates, and take settling in one step at a time.",
@@ -395,7 +395,7 @@ function makeEvent(
     id,
     festivalId,
     title: { en: title },
-    description: { en: `${title} is a fictional demo activity for the Telugu Community.` },
+    description: { en: `${title} is a fictional demo activity for ${site.name}.` },
     category,
     venue: { en: "North Campus, IIT Mandi" },
     startsAt: dates[0],

@@ -102,7 +102,7 @@ export default async function AboutPage() {
             </h2>
             <div className="cm mt-6 max-w-2xl space-y-5 text-base leading-7">
               <p>
-                The Telugu Community at IIT Mandi is a student-run collective
+                {site.name} at IIT Mandi is a student-run collective
                 bringing together students from Telangana and Andhra Pradesh.
                 In Kamand Valley, roughly 1,800 km from home for many of us,
                 familiar festivals and familiar faces make a big campus feel a
@@ -205,7 +205,7 @@ export default async function AboutPage() {
               </a>
             </SurfaceCard>
             <SurfaceCard tone="sand" className="p-7 sm:p-10">
-              <p className="eb">Telugu Community · IIT Mandi</p>
+              <p className="eb">{site.name} · IIT Mandi</p>
               <h3 className="serif mt-4 text-3xl font-semibold">Kamand is home, too.</h3>
               <p className="cm mt-3 flex items-start gap-2 leading-7">
                 <MapPin className="ca mt-1 size-4 shrink-0" aria-hidden="true" />

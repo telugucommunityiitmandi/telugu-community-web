@@ -1,5 +1,6 @@
 import type { FestivalEvent } from '@/lib/types';
 import { getEffectiveTimes } from '@/lib/time';
+import { site } from '@/config/site';
 
 const calendarNote = "Calendar copies don't update if the schedule changes; check this page.";
 
@@ -42,7 +43,7 @@ export function buildIcs(event: FestivalEvent, dtstamp: Date | string = new Date
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Telugu Community//IIT Mandi//EN',
+    `PRODID:-//${site.name}//IIT Mandi//EN`,
     'CALSCALE:GREGORIAN',
     'BEGIN:VEVENT',
     `UID:${event.id}@telugu-community`,

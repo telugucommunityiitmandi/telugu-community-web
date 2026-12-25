@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowDownRight } from "lucide-react";
 import AlumniDirectory from "@/components/community/AlumniDirectory";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { siteConfig } from "@/config/site";
+import { site, siteConfig } from "@/config/site";
 import { getApprovedAlumni } from "@/lib/data";
 import { notFound } from "next/navigation";
 
@@ -16,7 +16,7 @@ export default async function AlumniPage() {
         <PageHeader
           eyebrow="Across generations"
           title="A community that keeps giving."
-          description="Meet Telugu Community alumni who have chosen to share their experience and help the next generation find its way."
+          description={<>Meet {site.name} alumni who have chosen to share their experience and help the next generation find its way.</>}
           actions={
             <Link className="btn bo" href="/community">
               Community Hub <ArrowDownRight aria-hidden="true" size={16} />

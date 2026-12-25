@@ -2,11 +2,18 @@ import type { ComputedStatus, EventDisplayStatus, ManualStatus } from "@/lib/typ
 import { getEventStatusLabel } from "@/lib/labels";
 
 interface StatusBadgeProps {
-  status: EventDisplayStatus | ComputedStatus | "cancelled";
+  status: EventDisplayStatus | ComputedStatus | "cancelled" | "deleted";
   chip?: Exclude<ManualStatus, "cancelled"> | null;
 }
 
 export function StatusBadge({ status, chip }: StatusBadgeProps) {
+  if (status === "deleted") {
+    return (
+      <span className="inline-flex min-h-8 items-center border border-border bg-surface px-2.5 text-xs font-semibold text-muted">
+        Deleted
+      </span>
+    );
+  }
   const computed = typeof status === "string" ? status : status.computed;
   const manual = typeof status === "string" ? null : status.manual;
   const label = manual === "cancelled" || status === "cancelled"
