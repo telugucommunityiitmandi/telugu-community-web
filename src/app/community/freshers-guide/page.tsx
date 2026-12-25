@@ -13,7 +13,7 @@ export default async function FreshersGuidePage() {
         <Muggu className="sp pointer-events-none absolute -right-20 -top-20 w-80 text-[var(--gd)] opacity-20 sm:right-8 sm:top-4 sm:w-[25rem]" />
         <div className="relative z-10 mx-auto max-w-7xl">
           <p className="eb">
-            <span className="te mr-2 tracking-normal">నమస్కారం</span> • A
+            <span className="te mr-2 leading-[1.6] tracking-normal">నమస్కారం</span> • A
             practical guide to campus life
           </p>
           <h1 className="serif mt-5 max-w-4xl text-[clamp(2.8rem,7vw,5.8rem)] font-semibold leading-[1.02] tracking-[-0.045em]">

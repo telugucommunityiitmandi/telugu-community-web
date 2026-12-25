@@ -207,6 +207,55 @@ export interface TeamMember {
   joinedAt: ISODateTime;
 }
 
+export interface CoreTeamProfile {
+  id: string;
+  name: string;
+  role: string;
+  cohort: '1st Year' | '2nd Year' | '3rd Year' | '4th Year';
+  bio: string;
+  photoUrl?: string | null;
+  contactUrl?: string | null;
+  branch?: string | null;
+}
+
+export interface EventItem {
+  id: string;
+  title: string;
+  summary: string;
+  date: string;
+  time: string;
+  location: string;
+  category: string;
+  feeText: string;
+  featured?: boolean;
+  registrationUrl?: string;
+}
+
+export interface MomentItem {
+  id: string;
+  title: string;
+  date: string;
+  location: string;
+  description: string;
+  category: string;
+  coverImageUrl?: string;
+}
+
+export interface SemesterCalendarItem {
+  id: string;
+  month: string;
+  date: string;
+  title: string;
+  description: string;
+}
+
+export interface GuideSection {
+  id: string;
+  title: string;
+  introduction: string;
+  tips: string[];
+}
+
 export interface Team {
   id: string;
   eventId: string;
@@ -228,6 +277,13 @@ export interface TeamSet {
   generatedBy: ActorRef | null;
   published: boolean;
   publishedAt: ISODateTime | null;
+}
+
+export interface TeamBalanceRow {
+  teamId: string;
+  teamName: string;
+  yearCounts: Record<AcademicYear, number>;
+  skillSum: number;
 }
 
 /* ─────────────────────────────── Results ─────────────────────────────── */
@@ -377,6 +433,55 @@ export interface ActionContext {
   now: ISODateTime;
 }
 
+export type AuditEntryDraft = Omit<AuditEntry, 'id' | 'at' | 'actor'>;
+
+export type PermissionAction =
+  | 'view_public'
+  | 'view_events'
+  | 'view_registrations'
+  | 'view_complaints'
+  | 'view_teams'
+  | 'view_results'
+  | 'view_volunteers'
+  | 'view_alumni'
+  | 'view_committee'
+  | 'view_audit'
+  | 'anonymous_complaint'
+  | 'alumni_opt_in'
+  | 'external_registration'
+  | 'register'
+  | 'withdraw_own'
+  | 'volunteer'
+  | 'join_community'
+  | 'confidential_complaint'
+  | 'manage_festivals'
+  | 'manage_events'
+  | 'manage_registration_windows'
+  | 'manage_event_status'
+  | 'verify_payments'
+  | 'door_checkin'
+  | 'export_csv'
+  | 'manage_teams'
+  | 'draft_teams'
+  | 'publish_teams'
+  | 'manage_results'
+  | 'manage_volunteers'
+  | 'approve_alumni'
+  | 'manage_complaints'
+  | 'manage_committee';
+
+export interface PermissionResource {
+  route?: ComplaintRoute;
+}
+
+export interface SetManualStatusInput {
+  eventId: string;
+  status: ManualStatus | null;
+  statusNote?: LocalizedText | null;
+  overrideStartsAt?: ISODateTime | null;
+  overrideEndsAt?: ISODateTime | null;
+}
+
 export type ActionErrorCode =
   | 'forbidden'
   | 'validation'
@@ -394,6 +499,7 @@ export type ActionResult<T> = { ok: true; data: T } | { ok: false; code: ActionE
 export interface DemoState {
   schemaVersion: number;
   viewer: Viewer;
+  demoStudents: Viewer[];
   terms: Term[];
   festivals: Festival[];
   events: FestivalEvent[];

@@ -1,17 +1,14 @@
 import Link from "next/link";
 import { ArrowDownRight } from "lucide-react";
-import EventsList from "@/components/events/EventsList";
+import EventsExperience from "@/components/events/EventsExperience";
 import Muggu from "@/components/ui/Muggu";
-import { site } from "@/config/site";
 import {
   getPastMoments,
   getSemesterCalendar,
-  getUpcomingEvents,
 } from "@/lib/data";
 
 export default async function EventsPage() {
-  const [events, moments, calendar] = await Promise.all([
-    getUpcomingEvents(),
+  const [moments, calendar] = await Promise.all([
     getPastMoments(),
     getSemesterCalendar(),
   ]);
@@ -46,11 +43,7 @@ export default async function EventsPage() {
         </div>
       </header>
 
-      <EventsList
-        events={events}
-        moments={moments}
-        photoArchiveUrl={site.urls.photoArchive}
-      />
+      <EventsExperience moments={moments} />
 
       <section id="calendar" className="bgp scroll-mt-24 px-5 py-20 sm:px-8 sm:py-28 lg:px-12">
         <div className="mx-auto max-w-7xl">

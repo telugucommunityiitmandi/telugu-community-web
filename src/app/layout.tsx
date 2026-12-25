@@ -4,6 +4,7 @@ import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import SmoothScroll from "@/components/layout/SmoothScroll";
 import { site } from "@/config/site";
+import { DemoViewerProvider } from "@/lib/demo/viewer";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -34,11 +35,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${playfair.variable} ${inter.variable} ${notoTelugu.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <SmoothScroll>
-          <Navbar />
-          <main className="flex-1">{children}</main>
-          <Footer />
-        </SmoothScroll>
+        <DemoViewerProvider>
+          <SmoothScroll>
+            <Navbar />
+            <main className="flex-1">{children}</main>
+            <Footer />
+          </SmoothScroll>
+        </DemoViewerProvider>
       </body>
     </html>
   );

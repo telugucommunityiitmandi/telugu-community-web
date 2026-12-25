@@ -24,6 +24,9 @@ export const site = {
 
 export const siteConfig = {
   feedbackFormUrl: site.urls.feedbackForm,
+  features: {
+    alumniDirectory: true,
+  },
 } as const;
 
 export const navigation: readonly NavigationItem[] = [
@@ -39,7 +42,11 @@ export const navigation: readonly NavigationItem[] = [
   {
     label: "Community",
     children: [
+      { label: "Hub", href: "/community" },
       { label: "Freshers' Guide", href: "/community/freshers-guide" },
+      ...(siteConfig.features.alumniDirectory
+        ? [{ label: "Alumni", href: "/community/alumni" }]
+        : []),
       { label: "Feedback", href: "/community#feedback" },
     ],
   },

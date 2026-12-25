@@ -2,15 +2,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowDownRight, ArrowUpRight, Mail, MapPin } from "lucide-react";
 import Muggu from "@/components/ui/Muggu";
+import FacultyAdvisorCard from "@/components/about/FacultyAdvisorCard";
 import { site } from "@/config/site";
 import { getCoreTeam } from "@/lib/data";
-import type { TeamMember } from "@/lib/types";
+import type { CoreTeamProfile } from "@/lib/types";
 
-const cohorts: readonly TeamMember["cohort"][] = [
-  "4th Year",
-  "3rd Year",
-  "2nd Year",
+const cohorts: readonly CoreTeamProfile["cohort"][] = [
   "1st Year",
+  "2nd Year",
+  "3rd Year",
+  "4th Year",
 ];
 
 function monogram(name: string) {
@@ -22,7 +23,7 @@ function monogram(name: string) {
     .toUpperCase();
 }
 
-function TeamCard({ member }: { member: TeamMember }) {
+function TeamCard({ member }: { member: CoreTeamProfile }) {
   return (
     <article className="relative border border-[var(--bd)] bgp p-6 sm:p-7">
       <div className="mb-6 flex items-start justify-between gap-4">
@@ -72,7 +73,7 @@ export default async function AboutPage() {
         <Muggu className="sp pointer-events-none absolute -right-20 -top-20 w-80 text-[var(--gd)] opacity-20 sm:right-8 sm:top-4 sm:w-[25rem]" />
         <div className="relative z-10 mx-auto max-w-7xl">
           <p className="eb">
-            <span className="te mr-2 tracking-normal">మా గురించి</span> • Our
+            <span className="te mr-2 leading-[1.6] tracking-normal">మా గురించి</span> • Our
             Story
           </p>
           <h1 className="serif mt-5 max-w-4xl text-[clamp(2.8rem,7vw,5.8rem)] font-semibold leading-[1.02] tracking-[-0.045em]">
@@ -96,7 +97,7 @@ export default async function AboutPage() {
         <div className="mx-auto grid max-w-7xl gap-12 lg:grid-cols-[1fr_0.72fr] lg:gap-20">
           <div>
             <p className="eb">
-              <span className="te mr-2 tracking-normal">మా గురించి</span> • Our
+              <span className="te mr-2 leading-[1.6] tracking-normal">మా గురించి</span> • Our
               Story
             </p>
             <h2 className="serif mt-4 max-w-3xl text-4xl font-semibold leading-tight tracking-[-0.03em] sm:text-5xl">
@@ -144,7 +145,7 @@ export default async function AboutPage() {
         <div className="mx-auto max-w-7xl">
           <div className="mb-12 max-w-3xl">
             <p className="eb">
-              <span className="te mr-2 tracking-normal">మన కుటుంబం</span> •
+              <span className="te mr-2 leading-[1.6] tracking-normal">మన కుటుంబం</span> •
               Across cohorts
             </p>
             <h2 className="serif mt-4 text-4xl font-semibold leading-tight tracking-[-0.03em] sm:text-5xl">
@@ -179,6 +180,7 @@ export default async function AboutPage() {
               );
             })}
           </div>
+          <FacultyAdvisorCard />
         </div>
       </section>
 
