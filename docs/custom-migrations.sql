@@ -1,7 +1,7 @@
 -- custom-migrations.sql
 -- Generate an empty migration with:  npx drizzle-kit generate --custom --name=hardening
 -- then paste everything below into the generated .sql file.
--- Keep the `--> statement-breakpoint` lines: drizzle's migrator splits statements on them.
+-- Keep the statement-breakpoint lines: drizzle's migrator splits statements on them.
 -- Apply with `npm run db:migrate` against the DIRECT (non-pooled) URL, never at build time.
 
 -- 1) audit_log is append-only (no UPDATE / DELETE / TRUNCATE, even for the app role).

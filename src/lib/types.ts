@@ -149,6 +149,17 @@ export interface FestivalEvent {
   updatedBy: ActorRef;
 }
 
+export type PublicPayment = { amountInr: number };
+
+export type PublicFestivalEvent = Omit<FestivalEvent, "payment" | "updatedBy"> & {
+  payment: PublicPayment | null;
+  updatedByName: string;
+};
+
+export type PublicFestival = Omit<Festival, "updatedBy"> & {
+  updatedByName: string;
+};
+
 /* ──────────────────────── Registrations & payments ───────────────────── */
 
 export type RegistrationStatus = 'active' | 'withdrawn';
@@ -489,7 +500,10 @@ export type ActionErrorCode =
   | 'full'
   | 'duplicate'
   | 'not_found'
-  | 'conflict';
+  | 'conflict'
+  | 'unauthenticated'
+  | 'verification_failed'
+  | 'unavailable';
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; code: ActionErrorCode; message: string };
 

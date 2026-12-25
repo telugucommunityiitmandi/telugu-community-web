@@ -34,7 +34,7 @@ export const upcomingEvents: readonly EventItem[] = [
     time: "5:00 PM",
     location: "North Campus OAT, IIT Mandi",
     category: "Festival",
-    feeText: "₹150 via Google Form",
+    feeText: "â‚¹150 via Google Form",
     featured: true,
   },
   {
@@ -468,7 +468,7 @@ const festivals: Festival[] = [
     id: "ganesh-chaturthi-2026",
     slug: "ganesh-chaturthi-2026",
     termId: "odd-2026",
-    name: { en: "Ganesh Chaturthi", te: "వినాయక చవితి" },
+    name: { en: "Ganesh Chaturthi", te: "à°µà°¿à°¨à°¾à°¯à°• à°šà°µà°¿à°¤à°¿" },
     tagline: { en: "A festive evening together" },
     description: { en: "A community celebration with prayer, art, and a shared meal." },
     startsAt: "2026-09-06T10:00:00.000Z",
@@ -483,7 +483,7 @@ const festivals: Festival[] = [
     id: "sankranti-2027",
     slug: "sankranti-sambaralu-2027",
     termId: "even-2027",
-    name: { en: "Sankranti Sambaralu", te: "సంక్రాంతి" },
+    name: { en: "Sankranti Sambaralu", te: "à°¸à°‚à°•à±à°°à°¾à°‚à°¤à°¿" },
     tagline: { en: "Harvest traditions at Kamand" },
     description: { en: "Two days of Telugu folk performances, games, and shared food." },
     startsAt: "2027-01-13T18:30:00.000Z",
@@ -498,7 +498,7 @@ const festivals: Festival[] = [
     id: "ugadi-2027",
     slug: "ugadi-2027",
     termId: "even-2027",
-    name: { en: "Ugadi", te: "ఉగాది" },
+    name: { en: "Ugadi", te: "à°‰à°—à°¾à°¦à°¿" },
     tagline: { en: "A new year, shared together" },
     description: { en: "Welcome the Telugu new year with food, stories, and community." },
     startsAt: "2027-03-19T10:00:00.000Z",
@@ -639,9 +639,16 @@ function makeRegistration(index: number, eventId: string): Registration {
           status: paymentStatus,
           amountInr: paymentConfig?.amountInr ?? 0,
           payeeUpiId: paymentConfig?.payeeUpiId ?? "demo.collector@upi",
-          utr: null,
-          submittedAt: null,
-          verifiedAt: null,
+          utr:
+            paymentStatus === "pending_verification" || paymentStatus === "verified"
+              ? String(400000000000 + index + 1)
+              : null,
+          submittedAt:
+            paymentStatus === "pending_verification" || paymentStatus === "verified"
+              ? "2026-12-10T10:05:00.000Z"
+              : null,
+          verifiedAt:
+            paymentStatus === "verified" ? "2026-12-10T12:00:00.000Z" : null,
           verifiedBy: null,
         }
       : null,
