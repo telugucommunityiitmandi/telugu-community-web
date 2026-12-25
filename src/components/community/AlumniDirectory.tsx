@@ -10,7 +10,7 @@ import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { site } from "@/config/site";
 import { submitAlumniProfile } from "@/lib/demo/actions";
 import { useDemoState, useHydrated } from "@/lib/demo/store";
-import { useViewer } from "@/lib/demo/viewer";
+import { useViewer } from "@/lib/seams/viewer";
 import { isLinkedInProfileUrl, safeHttpUrl } from "@/lib/safe-url";
 import type { AlumniProfile, AlumniTag } from "@/lib/types";
 

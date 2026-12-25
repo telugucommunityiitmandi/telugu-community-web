@@ -15,7 +15,7 @@ import {
   submitComplaint,
 } from "@/lib/demo/actions";
 import { can } from "@/lib/demo/permissions";
-import { useViewer } from "@/lib/demo/viewer";
+import { useViewer } from "@/lib/seams/viewer";
 import { graphemeLength } from "@/lib/grapheme";
 import type { ComplaintTarget } from "@/lib/types";
 

@@ -20,6 +20,7 @@ export const site = {
     feedbackForm: "https://forms.gle/your-feedback-form",
     photoArchive: "https://photos.app.goo.gl/your-photo-archive",
     eventRegistration: "https://forms.gle/your-event-registration-form",
+    privacy: "/privacy",
   },
 } as const;
 

@@ -1,10 +1,15 @@
 "use client";
 
+import { useContext, useEffect, useState } from "react";
 import type { Viewer } from "@/lib/types";
+import {
+  getUnreadComplaintCount,
+} from "@/app/actions/session";
+import { authClient } from "@/lib/auth/auth-client";
+import { ViewerContext } from "@/lib/auth/viewer-context";
 import { switchDemoViewer } from "@/lib/demo/actions";
 import { countUnreadComplaintsFor } from "@/lib/demo/visibility";
-import { getDemoSnapshot, useDemoState, useHydrated } from "@/lib/demo/store";
-import { useViewer as useDemoViewer } from "@/lib/demo/viewer";
+import { getDemoSnapshot, useDemoState } from "@/lib/demo/store";
 
 export const isDemo = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
 
@@ -17,32 +22,84 @@ const guestViewer: Viewer = {
 };
 
 export function useViewer(): Viewer {
-  const viewer = useDemoViewer();
-  const hydrated = useHydrated();
-  return hydrated ? viewer : guestViewer;
+  return useContext(ViewerContext);
 }
 
 export function useUnreadCount(): number {
-  useDemoState();
+  const demoState = useDemoState();
   const viewer = useViewer();
-  if (viewer.role !== "admin" && viewer.role !== "advisor") return 0;
-  return countUnreadComplaintsFor(viewer);
+  const [authUnread, setAuthUnread] = useState<{
+    viewerId: string;
+    count: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (isDemo || (viewer.role !== "admin" && viewer.role !== "advisor")) {
+      return;
+    }
+
+    let active = true;
+    void getUnreadComplaintCount()
+      .then((count) => {
+        if (active && viewer.id) setAuthUnread({ viewerId: viewer.id, count });
+      })
+      .catch((error: unknown) => {
+        console.error("Unable to load unread complaint count.", error);
+      });
+    return () => {
+      active = false;
+    };
+  }, [viewer.id, viewer.role]);
+
+  if (isDemo) {
+    if (viewer.role !== "admin" && viewer.role !== "advisor") return 0;
+    return countUnreadComplaintsFor(demoState.viewer);
+  }
+  return viewer.role === "admin" || viewer.role === "advisor"
+    ? authUnread?.viewerId === viewer.id ? authUnread.count : 0
+    : 0;
 }
 
 export function signIn(): void {
-  // Phase 2 calls Better Auth Google sign-in here.
-  if (isDemo && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("tcw:demo-open"));
+  if (isDemo) {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tcw:demo-open"));
+    }
+    return;
   }
+
+  const callbackURL = `${window.location.pathname}${window.location.search}`;
+  void authClient.signIn.social({
+    provider: "google",
+    callbackURL,
+    errorCallbackURL: "/auth/error",
+  }).then(({ error }) => {
+    if (error) throw new Error(error.message);
+  });
 }
 
 export function signOut(): void {
-  if (!isDemo) return;
-  const result = switchDemoViewer(
-    { viewer: getDemoSnapshot().viewer, now: new Date().toISOString() },
-    guestViewer,
-  );
-  if (!result.ok) throw new Error(result.message);
+  if (isDemo) {
+    const result = switchDemoViewer(
+      { viewer: getDemoSnapshot().viewer, now: new Date().toISOString() },
+      guestViewer,
+    );
+    if (!result.ok) throw new Error(result.message);
+    return;
+  }
+
+  void authClient.signOut().then(({ error }) => {
+    if (error) throw new Error(error.message);
+    window.dispatchEvent(new Event("tcw:auth-router-refresh"));
+  });
+}
+
+export function refreshViewer(viewer: Viewer): void {
+  if (!isDemo && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<Viewer>("tcw:auth-viewer-refresh", {
+      detail: viewer,
+    }));
+  }
 }
 
 export function previewAsAdmin(): void {

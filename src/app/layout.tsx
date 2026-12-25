@@ -5,7 +5,7 @@ import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
 import { DemoToolbarLoader } from "@/components/layout/DemoToolbarLoader";
 import { site } from "@/config/site";
-import { DemoViewerProvider } from "@/lib/demo/viewer";
+import { AuthRuntime } from "@/lib/auth/runtime";
 import "./globals.css";
 
 const playfair = Playfair_Display({
@@ -38,14 +38,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${playfair.variable} ${inter.variable} ${notoTelugu.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
-        <DemoViewerProvider>
+        <AuthRuntime>
           <DemoToolbarLoader />
           <Suspense fallback={<div aria-hidden="true" className="sticky top-0 z-50 h-[77px] border-b border-border bg-bg/90 backdrop-blur-md" />}>
             <Navbar />
           </Suspense>
           <main className="flex-1">{children}</main>
           <Footer />
-        </DemoViewerProvider>
+        </AuthRuntime>
       </body>
     </html>
   );

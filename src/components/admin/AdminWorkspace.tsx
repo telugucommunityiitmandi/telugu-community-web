@@ -45,7 +45,7 @@ import {
 } from "@/lib/demo/actions";
 import { listComplaintsFor } from "@/lib/demo/visibility";
 import { useDemoState, useHydrated } from "@/lib/demo/store";
-import { useViewer } from "@/lib/demo/viewer";
+import { useViewer } from "@/lib/seams/viewer";
 import { can } from "@/lib/demo/permissions";
 import { balanceReport } from "@/lib/teams";
 import { seatsTaken } from "@/lib/seats";
