@@ -274,3 +274,151 @@ No `cookies()`, `headers()`, `searchParams` or `new Date()` in `layout.tsx`, `pa
 
 ## 11. Admin console (v2)
 `/admin` is a horizontal console in the same light ivory palette: `max-w-[1440px]` container, header row (eyebrow + H1 + role chip, "View site" link), wrapping pill `Tabs` (`variant="pill"`), one `role="status"` feedback bar (`useAdminFeedback`), tab state in the URL hash, and a split-pane create/edit form + card list for Festivals & Events. New admin components import only `src/lib/seams`, `ui`, `labels`, `time` and `config`. Tab visibility is computed in the page container with the existing `can()` checks and passed down as ids. Never render admin form markup before the viewer is a hydrated admin or advisor.
+
+---
+
+# Phase 2: Real Backend Rules (append to AGENTS.md)
+
+Phase 2 replaces `src/lib/demo/` with Neon Postgres + Drizzle + Better Auth + Server Actions, **keeping the existing UI**. Where this section conflicts with the "Phase 1.5 Interactive Prototype Rules", this section wins for anything backend. Phase 1.5 rules about UI, copy, IST display, CSV, bilingual content and links still apply.
+
+## 0. Non-negotiables
+- **$0 forever.** No paid services, no email sending, no Redis/KV/queues, no cron jobs, no background workers. Everything must be correct with nothing running between requests.
+- Allowed new dependencies: `drizzle-orm`, `drizzle-kit`, `@neondatabase/serverless`, `better-auth`, `zod`, `server-only`, `tsx` (dev), and `ws` (only if the Neon driver needs it on your Node version). Anything else needs a written justification.
+- Never trust the client: ignore any client-sent `viewer`, `now`, `route`, `role`, `actor`, `status`, `payeeUpiId`, `year-of-record`, or price. Derive them on the server.
+- No real personal data in the repo. `scripts/seed-dev.ts` (fictional) runs only against the DEV database; production gets `scripts/seed-admin.ts` only.
+
+## 1. Regions, connections and drivers (iron rules)
+- **Neon region = `aws-ap-southeast-1` (Singapore). Vercel Function region = `sin1`.** Region is fixed at Neon project creation. Every query pays the round-trip between them; a cross-ocean pair multiplies lock hold times and breaks the rush design.
+- Run all server code on the **Node.js runtime** (no Edge).
+- Three connection roles, three files:
+  1. `src/db/index.ts`: `drizzle-orm/neon-http` over the **pooled** URL (`DATABASE_URL`, host contains `-pooler`). Stateless; **reads only** (and Better Auth's own queries; if Better Auth throws "no transactions in neon-http", give Better Auth the `withTx` pool instead).
+  2. `src/db/tx.ts`: `withTx(fn)` using `drizzle-orm/neon-serverless` with a WebSocket `Pool` over the pooled URL. Create the pool **inside the call** with `max: 1`, run `db.transaction(fn)` at `read committed`, and `await pool.end()` in `finally`. **Every write goes through `withTx`**, because the neon-http driver has no interactive transactions.
+  3. `DATABASE_URL_DIRECT` (non-pooled): used only by `drizzle-kit` and `scripts/*`. Never set on Vercel.
+- Never use session-level features through the pooler (session `SET`, session advisory locks, `LISTEN`). Transaction-level locks are fine.
+- Validate env with zod in `src/env.ts`; fail the build on a missing variable.
+
+## 2. Free-tier survival rules
+- **Public unauthenticated routes must never hit the database uncached.** Each uncached hit can wake the compute for 5 minutes, and the free plan has only 100 CU-hours a month (suspension until the next cycle if exceeded). The only allowed unauthenticated DB hits are Turnstile-protected complaint submission and case-code lookup.
+- No polling, no `setInterval` fetches, no uptime monitors that touch the DB. `GET /api/health` returns a static `ok` and never queries.
+- Keep pages light (target under 500 KB transferred, no autoplay video). Hobby pauses the whole project when limits are exceeded.
+- Hobby is a single-owner personal account. Treat the Vercel login as club-owned (see SETUP-CHECKLIST.md).
+- Add Vercel usage alerts; check the usage page weekly during registration weeks.
+
+## 3. Concurrency recipes (copy these shapes)
+All business writes live in `src/server/services/*.ts` as `(ctx, input) => ActionResult<T>` where `ctx` is built **server-side** (`getActionContext()`). Server Actions are thin wrappers (section 6).
+
+**Time:** inside a transaction use the database clock (`now()` = transaction start). Never compare against a client or Node clock for windows or holds.
+
+**Register for an event (individual / core_teams / self_teams captain):**
+1. (Outside the tx) zod-parse; resolve viewer; `can()`; cheap pre-check against the cached seat snapshot: if it says Full, return `full` without opening a transaction.
+2. `withTx`:
+   - **Statement 1:** `SELECT ... FROM events WHERE id = $1 FOR UPDATE` (this serialises registrations per event) and read `now()` in the same statement. Check not deleted, not cancelled, window open (`override` / `reg_opens_at <= now < reg_closes_at`).
+   - **Statement 2 (separate):** look for an existing active registration for `(event_id, user_id)`; if present, return it as success (idempotent double-click).
+   - **Statement 3 (separate):** count seats taken:
+     `count(*) WHERE event_id=$1 AND status='active' AND (payment_status IN ('not_required','pending_verification','verified') OR (payment_status='awaiting_utr' AND created_at > now() - make_interval(hours => $hold)))`.
+   - If `max_capacity IS NOT NULL AND count >= max_capacity` return `full`.
+   - **Statement 4:** `INSERT` the registration (snapshot year, payee, amount, `short_code`). Retry `short_code` on a unique violation.
+   - Commit. **After** commit: if the new count reached capacity, `updateTag(seatTag(eventId))` once.
+3. **Do not merge lock + count into one CTE statement.** Under READ COMMITTED, a statement that waits on a row lock keeps its original snapshot for other CTEs and can miss rows committed while it waited, which causes overselling. Lock first, count in the next statement.
+4. Map Postgres error `23505` to `duplicate` (or idempotent success for the one-active-registration index) and never leak raw SQL errors.
+
+**Self-team join by code:** `withTx`: lock the **team row** (`FOR UPDATE`); check the code is not locked, the event window is open, member count `< max_team_size`; insert the member (partial unique `team_members_one_active_team_per_event` rejects a second team). Wrong code returns a generic `not_found`.
+
+**Withdraw:** inside the same `withTx` pattern, lock the event row, check the window (students) or `can(admin)` (after cutoff), set `status='withdrawn'`, and set `payment_status='refund_pending'` if it was `pending_verification` or `verified`. Self-team: captain withdraws the team; members only leave.
+
+**UTR submission:** validate `/^\d{12}$/`; `UPDATE registrations SET utr=..., payment_status='pending_verification'` for the caller's own active registration. The partial unique index `registrations_utr_unique_per_payee` is the duplicate guard; map `23505` to `duplicate` ("This UTR is already used"). Admin reject sets `rejected`, which releases the UTR.
+
+**Minimum 2 active admins:** `withTx`: `SELECT ... FROM committee_members WHERE role='admin' AND active FOR UPDATE`, count the rows after the proposed change, reject if `< 2`. Without the lock, two admins deactivating each other simultaneously leaves zero.
+
+**Audit (same transaction as the change):** lock the single `audit_head` row `FOR UPDATE`; compute `row_hash = sha256(prev_hash || canonicalJson(entry))` (stable key order); insert the `audit_log` row with `prev_hash`/`row_hash`; update `audit_head`. No mutation path may skip this helper (`writeAudit(tx, entries)`).
+
+## 4. Caching (Next.js 16, `cacheComponents: true`)
+- Enable `cacheComponents: true`. Every access to request data (`cookies()`, `headers()`, `searchParams`) must sit under `<Suspense>`; cached functions use `'use cache'` + `cacheLife` + `cacheTag` and must be `async`.
+- All caching lives in **`src/lib/cache.ts`** (tag registry + cached reads). If `cacheComponents` costs more than half a day to get building, fall back to `unstable_cache` with tags inside this one file; nothing else changes.
+- Cached (public, viewer-independent): terms, festivals, events, published team sets, published results, approved alumni, community member count.
+- Tags (few, coarse): `catalog` (terms+festivals+events), `teams:<eventId>`, `results:<eventId>`, `alumni`, `seats:<eventId>`. Community member count has a 5-minute `cacheLife`, no tag.
+- Invalidate with `updateTag` from Server Actions only. Admin edits use `updateTag('catalog')` so notices (e.g. Cancelled) appear immediately.
+- **Seat snapshot:** `getSeatSnapshot(eventId)` is cached with a ~15 s `cacheLife`. Do **not** invalidate it on every registration (write amplification). Expire it only when the last seat is taken and on admin changes to capacity/window. The transaction is always authoritative; the snapshot only drives the "Full" fast-path and the bar.
+- Never cache per-user data (registrations, complaints, audit, viewer). No per-user cache keys.
+- Never put `cookies()`/`headers()` inside a `'use cache'` function.
+- Page shells (`/`, `/events`, `/events/[id]`, `/community`, `/about`) must be prerendered/static. Viewer-specific UI is a client island that calls Better Auth's `useSession()`; viewer-scoped reads from client islands (e.g. "my registration") go through a read-only Server Action (`getMyEventState`). `/admin` is dynamic.
+
+## 5. Auth and viewer (Better Auth + Google)
+- Google is the only provider. No email/password, no magic links, no email sending.
+- Allowed login domains live in `src/config/identity.ts`: `students.iitmandi.ac.in` and `iitmandi.ac.in`. Enforce **server-side, exact match** on the part after the last `@`, plus `email_verified === true`. Do it in `databaseHooks.user.create.before` (blocks account creation) **and** `databaseHooks.session.create.before` (blocks every sign-in). `hd` is only a hint and accepts one domain: set the provider's `hd` to `'*'` (any Workspace account) and verify the **observed** `hd` values (Day-1 test) against an allowlist in `identity.ts`. Reject on mismatch.
+- **Role is never stored in the session or cookie.** `getViewer()` (wrapped in React `cache`, once per request) does: session → `student_profiles` → `committee_members` row matched by `lower(email)` with `active = true` → `Viewer`. Demotions therefore apply on the next request. `cookieCache` may be enabled for identity only.
+- `can()` and `requireAuth` run inside every Server Action and every `ViewerScopedReads` function. Do not rely on `proxy.ts`/middleware or on hiding UI.
+- Roll number / year (pure functions in `src/lib/identity.ts`, checked by `scripts/check-identity.ts`):
+  - Patterns live in `src/config/identity.ts` (default UG: `^b(\d{2})(\d{3})$` on the lowercased local part; **confirm against real emails across batches and programmes before relying on it**). Anything that does not match returns `null`; never guess.
+  - Store `rollNumber`, `admissionYear` (e.g. 2024 for `24`), `programme`. Compute the study year at read time with the **July-IST rule**: `startYear = month >= July ? currentYear : currentYear - 1` (IST); `yearOfStudy = startYear - admissionYear + 1`; valid UG range 1-4 → `Y1..Y4`, otherwise `null`. PG/PhD patterns map to `'PG'`.
+  - When the result is `null`, show a one-time "Confirm your batch" prompt (editable `admissionYear` + programme; `yearSource='manual'`). Registrations always **snapshot** the year at registration.
+
+## 6. Server Actions contract
+- File layout: `src/server/services/*` (pure domain logic taking `(ctx, input)`), `src/app/actions/*.ts` (thin `'use server'` wrappers), `src/server/ctx.ts` (`getActionContext()`), `src/db/*`.
+- Every action: `'use server'`; accept `unknown`; `zod.parse`; build `ctx` on the server; `can()`; call the service; return `ActionResult<T>`. Server Actions are public HTTP endpoints, so never skip auth/validation.
+- Extend `ActionErrorCode` with `'unauthenticated' | 'verification_failed' | 'unavailable'`.
+- Import `server-only` in every `src/server/**` and `src/db/**` file. Secrets never reach the client; only `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `NEXT_PUBLIC_DEMO_MODE` are public.
+- Map DB errors centrally in `src/server/errors.ts` (`23505` → duplicate, `23514` → validation, `40001`/`40P01` → conflict with one automatic retry).
+- Convert `Date` ↔ ISO strings only in `src/db/mappers.ts`. Never return Drizzle rows to the client.
+- Mutations call `updateTag` after commit (Server Actions only).
+
+## 7. Anonymous complaints
+- Isolation is structural: `complaints` has no identity columns; confidential identity lives in `complaint_submitters`. Only `complaintsRepo` may touch either table, and every read goes through `listComplaintsFor(viewer)` (advisor: all; admin: `route='core_admins'`). Nothing else may `select` from `complaints`.
+- **Turnstile (real, server-side):** the client sends the token; the server POSTs `secret` + `response` to `https://challenges.cloudflare.com/turnstile/v0/siteverify` and requires `success === true`, `hostname` in the allowed list, and `action === 'anonymous_complaint'`. **Do not send `remoteip`.** Tokens expire after 5 minutes and are single-use; on `timeout-or-duplicate` return `verification_failed` and have the widget reset. Use the same check for the case-code lookup.
+- Do not log request bodies, headers or IPs in these actions. No `console.log` of complaint text anywhere.
+- `target === 'core_member'` forces `route = 'advisor_only'` in the service (also enforced by a DB CHECK). Complaint text is never emailed, sent to WhatsApp or put in audit rows.
+- Case code: 12 chars from `JOIN_CODE_ALPHABET`, shown once, stored as SHA-256 hex.
+- Updated honesty copy for anonymous submissions: "Our database stores no user ID, session or IP with this complaint · date only." plus "Cloudflare's verification check sees your connection, and our hosting provider may keep standard server logs that we don't control."
+- Circuit breaker (not a per-IP limit): cap anonymous submissions at 200/day globally; beyond that return `unavailable` ("Try again tomorrow, or use the confidential option").
+
+## 8. Abuse guardrails
+**Do:** Google login as the bot filter for all student actions; DB unique constraints and idempotency as the spam control; Turnstile on the two unauthenticated DB paths; payload limits and zod everywhere; Vercel's default DDoS mitigation; usage alerts; keep one of the three Hobby WAF custom rules in reserve for incident response.
+**Skip on purpose:** per-IP rate limits (hostel NAT), CAPTCHA on login, geo-blocking, device fingerprinting, queues/waiting rooms, email OTP, a Telegram bot in this phase. Set Better Auth's built-in IP-keyed limiter generously (or off) for `/sign-in/*` and note that its default in-memory storage is per-instance on serverless anyway.
+
+## 9. Migrations and seeding
+- `npm run db:generate` creates SQL; **commit it**. `npm run db:migrate` applies it using `DATABASE_URL_DIRECT`, run by a human. Never auto-migrate during the Vercel build.
+- `custom-migrations.sql` (audit triggers, complaint immutability, email-domain CHECK, audit head seed) is part of the migration history.
+- `scripts/seed-admin.ts --admin a@... --admin b@... --advisor c@...` inserts committee rows (idempotent) and the first terms. It refuses to run if fewer than 2 admins are given.
+- Seeds refuse to run when `NODE_ENV === 'production'` or the host is not the DEV database.
+
+## 10. Demo removal checklist
+Delete `src/lib/demo/`, the role switcher, "Switch to Demo Admin Preview", the "Prototype · sample data" ribbon and `NEXT_PUBLIC_DEMO_MODE` branches; `mock-data.ts` stays only for `scripts/seed-dev.ts`. `grep -R "lib/demo" src` must return nothing. Real Google Sign-In replaces the role switcher behind the same `useViewer()` shape. Feature flags `complaintBox` and `alumniDirectory` in `site.ts` hide unfinished features in production.
+
+## 11. Definition of done (every prompt)
+`npx tsc --noEmit`, `npm run lint`, `npm run build` all pass; no new warnings; no secrets in the diff; list changed files and a manual test script; do not run `vercel`.
+
+---
+
+# Phase 2 addendum (post-v2). Append AFTER AGENTS-phase2.md
+
+If this addendum conflicts with an earlier Phase 2 rule, this addendum wins.
+
+## A. Next.js docs first
+This repo's Next.js has breaking changes (see the first block of this file). Before writing code that touches caching (`'use cache'`, `cacheLife`, `cacheTag`, `updateTag`), Server Actions, route handlers or `next.config`, read the matching guide in `node_modules/next/dist/docs/`.
+
+## B. Public projection (extends v2 section 7)
+- Public reads return public shapes: `PublicFestival` / `PublicFestivalEvent`. `payment` is `{ amountInr } | null` (no `payeeName`, no `payeeUpiId`) and `updatedBy` becomes `updatedByName` (no actor id). Cached or prerendered output and RSC payloads are visible to everyone.
+- Payee details come only from the viewer-scoped `getMyEventState(eventId)`, and only when the viewer has an active registration for that event.
+- `src/db/mappers.ts` has `toAdminX` (full) and `toPublicX` (projected) per entity. Public reads must never call an admin mapper.
+- Time-dependent public helpers (`getFeaturedCandidates`, default term) are cached with a short `cacheLife` (stale 60 s, revalidate 15 min, expire 1 h) and tag `catalog`. A frozen `new Date()` in a cache entry is acceptable only because clients re-evaluate live/next with `useNow`; never use it for authorization or registration windows.
+- After a build, grep the output and `curl` the pages (`/`, `/events`, `/events/<id>`) for `payeeUpiId`, `payeeName`, `updatedBy` and any actor/user id: nothing may match.
+
+## C. The committee is not the About roster
+`committee_members` holds admin/advisor ACCOUNTS (minimum 2 active admins). The About `#team` roster (flat, 5 per year, ordered 4th to 1st, no coordinator titles, `CoreTeamProfile`) is static content in `src/lib/mock-data.ts`/config and is NEVER written to the database. Seeds create 5 fictional admins and 1 fictional advisor for the DEV database only; production admins are created with `scripts/seed-admin.ts`.
+
+## D. Env staging
+`src/env.ts` validates lazily (at first use, never at import time). Required now: `DATABASE_URL`, `BETTER_AUTH_SECRET` (32+ chars), `BETTER_AUTH_URL`. `GOOGLE_CLIENT_ID/SECRET` and `TURNSTILE_SECRET_KEY` become required in the prompt that first uses them. `DATABASE_URL_DIRECT` is read only by `drizzle.config.ts` and `scripts/*`. Client code reads only `NEXT_PUBLIC_*` directly from `process.env`.
+
+## E. Script and seed guards
+- Scripts cannot import `server-only` modules. They build their own client in `scripts/_db.ts` (direct URL) and never import `src/db/index.ts` or `src/db/tx.ts`. `src/db/schema.ts`, `src/db/auth-schema.ts` and `src/db/mappers.ts` must stay free of `server-only` so scripts can use them.
+- Destructive or seeding scripts (`seed-dev`, `reset-dev`, `concurrency-check`) run only when `NODE_ENV !== 'production'` AND the host of `DATABASE_URL_DIRECT` equals `DEV_DB_HOST` exactly (an allowlist, not a denylist).
+- Audit rows are never seeded (they are produced by real admin actions). Resetting the dev database means dropping the schemas (`reset-dev`), not truncating, because the append-only triggers block it.
+
+## F. Strict TypeScript (src/db, src/server, scripts)
+No `any`, no `@ts-ignore`/`@ts-expect-error`, no non-null assertions (`!`), no unchecked `as` casts across the DB boundary. Use `satisfies`, discriminated unions and exhaustive `never` checks (for example when rebuilding `RegistrationConfig`). Impossible database states throw a typed `DataIntegrityError`; they are never silently coerced.
+
+## G. Demo-only markers
+Every demo-only element carries a `[DEMO-ONLY]` comment. Known: the "Demo data stays in this browser only." pill in `AdminShell` and the "Switch to Demo Admin Preview" button in `AdminGate` (`isDemo` / `previewAsAdmin`). After the demo-removal step, `grep -R "DEMO-ONLY" src` must be empty.
+
+## H. Seam boundaries
+Phase 2 prompts may edit only: `src/lib/seams/viewer.ts`, `src/lib/seams/live-events.ts`, `src/lib/data.ts`, the layout providers, and (when rewiring) the legacy islands and admin files that still call the demo store. Never edit the ui kit, `Navbar`/`MobileNav`/`AccountMenu`/`Footer`, or Home to wire auth or data.
