@@ -218,3 +218,57 @@ Never allow a deactivate / remove / demote that leaves fewer than **2 active adm
 
 ## 13. Definition of done (every prompt)
 `npx tsc --noEmit`, `npm run lint` and `npm run build` all pass with zero new errors or warnings. List changed files and a manual test script. Do not run `vercel`.
+---
+
+# v2 UI Elevation Rules
+
+Scope for v2: CSS, a shared UI kit, shell/page composition, `site.ts`, `layout.tsx`, Telugu strings in `mock-data.ts`, and small seam files. **Do not edit** `src/lib/demo/**`, `src/lib/types.ts`, or any route path/anchor. Where this section conflicts with earlier UI rules (Lenis, theme, data-lenis-prevent), this section wins.
+
+## 1. Light-only
+No `prefers-color-scheme` or `[data-theme]` blocks anywhere. `:root { color-scheme: light }`. Export `viewport = { colorScheme: "light" }` from `layout.tsx` (Next renders the meta tag).
+
+## 2. Tokens (register every one in `@theme inline`; use theme utilities, not arbitrary values, in new code)
+| Token | Value | Use | Verified contrast |
+|---|---|---|---|
+| `--bg` / `--sf` | #FAF6F0 / #F2EAE0 | page / sand surface | n/a |
+| `--ac` | #A83226 | vermilion: text, primary buttons, ring | 6.19 on ivory, 5.60 on sand |
+| `--gd` | #D98A1F | marigold: **decorative only** (rules, dots, shapes) | 2.56 on ivory (fails for text/focus) |
+| `--gd-text` | #8F5C0A | marigold as TEXT | 5.27 ivory, 4.76 sand, 4.63 on `--gd-soft` |
+| `--gd-soft` | #F6E7C4 | soft marigold chip/background | n/a |
+| `--bd` | #E4D8C8 | hairlines/dividers only | 1.30 (decorative) |
+| `--bd-strong` | #8A7A6E | borders of inputs, selects, checkboxes | 3.83 on ivory |
+| `--mu` | #6B5A52 | muted text | 6.08 ivory, 5.49 sand |
+| `--on-inverse` | #FAF6F0 | text/buttons on vermilion or espresso surfaces | 6.19 on vermilion, 16.65 on espresso |
+| `--ring` | `var(--ac)` | focus ring | 6.19 on ivory |
+Utility names: `text-gold-text`, `bg-gold-soft`, `border-border-strong`, `text-on-inverse`, `outline-ring` (map `--color-gold-text`, `--color-gold-soft`, `--color-border-strong`, `--color-on-inverse`, `--color-ring`).
+
+**Inverse surfaces** (vermilion band, espresso footer) carry the class `surface-inverse`, which sets `--ring: var(--on-inverse)`. The ring is invisible on vermilion otherwise (vermilion on vermilion = 1.00:1) and only 2.69:1 on espresso. Never put `.eb` (accent-coloured) on an inverse surface; use `.eb-inverse`.
+
+## 3. Buttons and focus
+`.btn` (min-height 44px, explicit border) plus exactly one variant: `.bp` (primary: `--ac` bg, `--on-inverse` text), `.bo` (outline: transparent bg, `--tx` text and border), `.bi` (inverse for dark bands: `--on-inverse` bg, `--ac` text), `.bgh` (ghost: transparent, `--ac` text, underline on hover). Every variant sets foreground, background and border explicitly. Global `:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px }`.
+
+## 4. Telugu
+- Wrap Telugu in `<Te>` (`ui/Te.tsx`: `<span lang="te" class="te">`, renders nothing when empty).
+- `.te`: Noto Sans Telugu, `line-height: 1.7`, font-size at least 14px. `.eb` and all-caps/tracking classes must NOT affect Telugu (`[lang="te"]` resets `letter-spacing: 0; text-transform: none`).
+- `.serif` stack is `var(--font-serif), var(--font-telugu), Georgia, serif` so Telugu glyphs inside Playfair headings fall back to Noto Sans Telugu deterministically.
+- Subtitles render `festival.name.te` / `event.title.te` only when present. Never invent Telugu, never use a Telugu word as a stand-in for a section label.
+
+## 5. Motion and Muggu
+No Lenis (package, provider and every `data-lenis-prevent` are deleted). Native smooth scroll with `scroll-padding-top` for the sticky header; all motion respects `prefers-reduced-motion`. **Muggu appears in exactly 3 places**: the Home hero poster (slow spin), a faint static texture on the Freshers' band, and `EmptyState`. Remove `.fl` (float), moments hover-zoom, banner spin and the overlapping hero badge. Reveal-on-scroll must be opt-in (content visible by default; JS marks elements as pending), so a failed or slow hydration never leaves content invisible.
+
+## 6. Seams (Phase 2 swaps these, nothing else)
+Components under `src/components/**` must not import `@/lib/demo/**`, except: `DemoToolbar.tsx`, `DemoToolbarLoader.tsx`, and the legacy interactive islands/admin files that already use the demo store. Anything new reads the viewer and live events only through:
+- `src/lib/seams/viewer.ts`: `useViewer()`, `useUnreadCount()`, `signIn()`, `signOut()`, `previewAsAdmin()` (demo only), `isDemo`.
+- `src/lib/seams/live-events.ts`: `useLiveEvents(candidates)` (demo: merges the store; Phase 2: returns candidates unchanged).
+
+## 7. Public projection
+Anything passed from a server component to a client component on a public page uses `PublicFestivalEvent` / `PublicFestival` (`src/lib/public-types.ts`, mapped by `src/lib/public.ts`): no `payment.payeeName`, no `payment.payeeUpiId`, no `updatedBy.id` (only `updatedByName`). Payee details appear only inside the Register tab after the viewer has registered.
+
+## 8. Static shell
+No `cookies()`, `headers()`, `searchParams` or `new Date()` in `layout.tsx`, `page.tsx` of Home, or any public shell. Time-dependent choices (live / next) are made in client islands with `useNow`. Server helpers that need "now" take it as a parameter and live in `src/lib/home.ts` so Phase 2 can wrap them in `'use cache'` with a short `cacheLife`.
+
+## 9. UI kit API (`src/components/ui/*`)
+`PageHeader({ eyebrow?, title, titleTe?, description?, actions? })`, `SurfaceCard({ tone?: "plain"|"sand"|"inverse", as?, className? })`, `Notice({ tone, title?, children })`, `StatusBadge({ status, chip? })`, `Tabs({ tabs, value, onChange, label })` (ARIA tablist, underline style, arrow-key navigation), `Modal` and `Drawer` (one shared `useFocusTrap`, Escape closes, focus returns, body scroll lock, `role="dialog"`, `aria-modal`), `Field` + `Input`/`Select`/`Textarea`/`Checkbox` (borders `--bd-strong`, errors via `aria-describedby`), `EmptyState({ title, description?, action? })` (uses Muggu), `DateTile({ iso })`, `PosterTile({ title, titleTe?, meta?, href?, tone? })`, `Te`. Pure helpers: `lib/labels.ts` (all human labels and `ordinal()`), `lib/featured.ts` (`pickFeatured(events, now)`).
+
+## 10. Definition of done
+`npx tsc --noEmit`, `npm run lint`, `npm run build` pass with no new warnings. `grep -R "lenis" src package.json` returns nothing after Prompt 2. `grep -R "lib/demo" src/components/layout src/components/ui` returns nothing. Never run `vercel`.
