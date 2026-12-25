@@ -13,14 +13,11 @@ import type {
 } from "@/lib/types";
 import { DateTile } from "@/components/ui/DateTile";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Field, Select } from "@/components/ui/Field";
 import { Notice } from "@/components/ui/Notice";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Tabs } from "@/components/ui/Tabs";
 import { Te } from "@/components/ui/Te";
-import { volunteerSignup, volunteerWithdraw } from "@/lib/demo/actions";
-import { useDemoState, useHydrated } from "@/lib/demo/store";
-import { isDemo, useViewer } from "@/lib/seams/viewer";
+import { useViewer } from "@/lib/seams/viewer";
 import { useLiveCatalog } from "@/lib/seams/live-catalog";
 import { formatIST, getCurrentTerm, getEffectiveTimes, getEventDisplayStatus, istDateKey, isWindowOpen } from "@/lib/time";
 import { useNow } from "@/lib/use-now";
@@ -28,14 +25,6 @@ import { pickText } from "@/lib/lang";
 import { safeHttpUrl } from "@/lib/safe-url";
 import { getMyCommunityState } from "@/app/actions/community";
 import VolunteerControlReal from "@/components/events/VolunteerControlReal";
-
-const areas: { value: VolunteerArea; label: string }[] = [
-  { value: "decoration", label: "Decoration" },
-  { value: "food", label: "Food" },
-  { value: "games", label: "Games" },
-  { value: "registration_desk", label: "Registration Desk" },
-  { value: "any", label: "Any" },
-];
 
 type ViewMode = "category" | "day";
 type VolunteerState = {
@@ -211,71 +200,15 @@ function VolunteerStrip({
   onChanged: () => void;
   loadError: string;
 }) {
-  const state = useDemoState();
-  const hydrated = useHydrated();
-  const viewer = useViewer();
-  const [area, setArea] = useState<VolunteerArea>("any");
-  const [message, setMessage] = useState("");
-  const signup = isDemo ? state.volunteers.find((item) =>
-    item.festivalId === festival.id && item.userId === viewer.id && item.withdrawnAt === null,
-  ) : undefined;
   const open = now ? isWindowOpen(festival.volunteerWindow, now) : false;
-  const opensLater = now
-    ? festival.volunteerWindow.override !== "closed"
-      && Date.parse(festival.volunteerWindow.opensAt) > now.getTime()
-    : false;
-  const stateLabel = signup
-    ? "You’re signed up"
-    : !now
-      ? "Checking"
-      : open
-        ? "Open"
-        : opensLater
-          ? `Opens on ${formatIST(festival.volunteerWindow.opensAt, { dateStyle: "long" })}`
-          : "Closed";
-  if (!isDemo) {
-    return (
-      <VolunteerControlReal
-        festivalId={festival.id}
-        windowOpen={open}
-        currentArea={currentArea}
-        onChanged={onChanged}
-        loadError={loadError}
-      />
-    );
-  }
-  const act = () => {
-    setMessage("");
-    if (!isDemo || !now) return;
-    const ctx = { viewer, now: now.toISOString() };
-    const result = signup
-      ? volunteerWithdraw(ctx, { festivalId: festival.id })
-      : volunteerSignup(ctx, { festivalId: festival.id, area });
-    if (!result.ok) setMessage(result.message);
-  };
-
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3 border-y border-border py-3 text-sm sm:flex-nowrap">
-      <span className="font-semibold">Volunteer</span>
-      <span className="inline-flex min-h-8 items-center border border-border bg-surface px-2.5 text-xs font-semibold text-muted">{stateLabel}</span>
-      {signup && <span className="text-muted">{areas.find((item) => item.value === signup.area)?.label}</span>}
-      {open && isDemo && hydrated && viewer.role === "guest" && <span className="text-muted">Sign in to volunteer</span>}
-      {open && isDemo && hydrated && viewer.role !== "guest" && (
-        <>
-          {!signup && (
-            <Field label="Preferred area">
-              <Select value={area} onChange={(event) => setArea(event.target.value as VolunteerArea)}>
-                {areas.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-              </Select>
-            </Field>
-          )}
-          <button className="btn bo px-4 py-2.5 text-sm" onClick={act} type="button">
-            {signup ? "Withdraw" : "Sign up"}
-          </button>
-        </>
-      )}
-      {message && <span role="alert" className="text-accent">{message}</span>}
-    </div>
+    <VolunteerControlReal
+      festivalId={festival.id}
+      windowOpen={open}
+      currentArea={currentArea}
+      onChanged={onChanged}
+      loadError={loadError}
+    />
   );
 }
 
@@ -402,7 +335,6 @@ export default function EventsExperience({
   moments: readonly MomentItem[];
 }) {
   const catalog = useLiveCatalog(initialCatalog);
-  const hydrated = useHydrated();
   const now = useNow();
   const viewer = useViewer();
   const [volunteerState, setVolunteerState] = useState<VolunteerState | null>(null);
@@ -424,7 +356,6 @@ export default function EventsExperience({
     if (!viewer.id || (viewer.role !== "student" && viewer.role !== "admin")) {
       return;
     }
-    if (isDemo) return;
     const viewerId = viewer.id;
     let active = true;
     void getMyCommunityState()
@@ -549,7 +480,6 @@ export default function EventsExperience({
               <div className="mt-6"><EmptyState title="No past festival terms yet." description="Past festivals will appear here after their term ends." /></div>
             )}
           </div>
-          {!hydrated && <p className="sr-only" aria-live="polite">Loading saved demo updates.</p>}
         </div>
       </section>
       <section className="border-y border-border bg-surface px-5 py-16 sm:px-8 sm:py-24 lg:px-12">

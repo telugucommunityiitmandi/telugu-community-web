@@ -458,3 +458,8 @@ The About team roster stays static content (`CoreTeamProfile`), never database-d
 - getAdminSnapshot() returns demo-store shapes. Complaints stay empty until Prompt 5b.
 - Never fewer than 2 active admins. Soft-deleting a festival hides its events too.
 - The server snake draft (services/admin/draft.ts) is authoritative in real mode.
+## R. Prompt 5b (final)
+- Demo mode no longer exists. src/lib/mock-data.ts is used only by scripts/; static site content lives in src/config/content.ts.
+- Complaint tables are touched only by src/server/repos/complaintsRepo.ts. The anonymous path reads no session.
+- Unauthenticated writes (anonymous complaint, case-code check, alumni opt-in) require Turnstile verification.
+- core_member complaints are always advisor_only; admins may also escalate other complaints to advisor_only.

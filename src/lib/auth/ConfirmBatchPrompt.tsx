@@ -7,7 +7,7 @@ import { Field, Input, Select } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { Notice } from "@/components/ui/Notice";
 import { useMounted } from "@/components/ui/useMounted";
-import { isDemo, refreshViewer, useViewer } from "@/lib/seams/viewer";
+import { refreshViewer, useViewer } from "@/lib/seams/viewer";
 
 export function ConfirmBatchPrompt() {
   const viewer = useViewer();
@@ -20,7 +20,6 @@ export function ConfirmBatchPrompt() {
   const [saving, setSaving] = useState(false);
 
   const open = mounted
-    && !isDemo
     && viewer.role === "student"
     && viewer.year === null
     && !deferred
@@ -57,8 +56,6 @@ export function ConfirmBatchPrompt() {
       setSaving(false);
     }
   };
-
-  if (isDemo) return null;
 
   return (
     <Modal open={open} onClose={later} ariaLabel="Confirm your batch">

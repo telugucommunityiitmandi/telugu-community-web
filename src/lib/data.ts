@@ -3,7 +3,7 @@ import {
   freshersGuide,
   pastMoments,
   semesterCalendar,
-} from "@/lib/mock-data";
+} from "@/config/content";
 
 export { publicReads } from "@/lib/public-reads";
 export type { PublicReadsNext } from "@/lib/types";

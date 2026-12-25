@@ -27,6 +27,7 @@ export const site = {
 export const siteConfig = {
   feedbackFormUrl: site.urls.feedbackForm,
   features: {
+    complaintBox: true,
     alumniDirectory: true,
   },
 } as const;

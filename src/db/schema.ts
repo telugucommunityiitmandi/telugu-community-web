@@ -577,7 +577,7 @@ export const complaints = pgTable(
       .on(t.caseCodeHash)
       .where(sql`${t.caseCodeHash} IS NOT NULL`),
     check('complaints_body_len_backstop', sql`char_length(${t.body}) BETWEEN 20 AND 9000`),
-    check('complaints_core_member_routes_to_advisor', sql`(${t.target} = 'core_member') = (${t.route} = 'advisor_only')`),
+    check('complaints_core_member_needs_advisor', sql`${t.target} <> 'core_member' OR ${t.route} = 'advisor_only'`),
     check(
       'complaints_timestamp_by_channel',
       sql`(${t.channel} = 'anonymous' AND ${t.createdAt} IS NULL) OR (${t.channel} = 'confidential' AND ${t.createdAt} IS NOT NULL)`,

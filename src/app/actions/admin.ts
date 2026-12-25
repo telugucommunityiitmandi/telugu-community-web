@@ -31,7 +31,7 @@ const teamsChanged = (eventId: string) => () => updateTag(tags.teams(eventId));
 
 /* reads */
 export async function getAdminSnapshot() {
-  return runStaffRead(async () => ok(await loadAdminSnapshot()));
+  return runStaffRead(async (actor) => ok(await loadAdminSnapshot(actor.role === "advisor" ? "advisor" : "admin")));
 }
 export async function verifyAuditChainAction() {
   return runStaffRead(async () => ok(await verifyAuditChain()));
@@ -39,7 +39,7 @@ export async function verifyAuditChainAction() {
 /** Full backup for the committee. Never includes complaints. */
 export async function exportEverythingAction() {
   return runAdmin(z.object({}).strict(), {}, async (actor) => {
-    const all = await loadAdminSnapshot();
+    const all = await loadAdminSnapshot("admin");
     const data = { ...all, complaints: [] };
     await people.recordExport(actor, "everything", data.registrations.length);
     return ok({ exportedAt: new Date().toISOString(), data });

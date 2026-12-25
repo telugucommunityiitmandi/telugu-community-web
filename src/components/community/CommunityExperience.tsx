@@ -7,19 +7,17 @@ import { Checkbox, Field, Input, Select, Textarea } from "@/components/ui/Field"
 import { Notice } from "@/components/ui/Notice";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
 import { siteConfig } from "@/config/site";
-import { useDemoState, useHydrated } from "@/lib/demo/store";
-import {
-  checkComplaintCaseCode,
-  joinCommunity,
-  leaveCommunity,
-  submitComplaint,
-} from "@/lib/demo/actions";
-import { can } from "@/lib/demo/permissions";
-import { isDemo, useViewer } from "@/lib/seams/viewer";
+import { can } from "@/lib/permissions";
+import { useViewer } from "@/lib/seams/viewer";
 import { graphemeLength } from "@/lib/grapheme";
 import type { ComplaintTarget } from "@/lib/types";
 import { submitComplaintAction } from "@/app/actions/complaints";
+import {
+  checkCaseCodeAction,
+  submitAnonymousComplaintAction,
+} from "@/app/actions/public";
 import JoinCommunityReal from "@/components/community/JoinCommunityReal";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 
 const targets: { value: ComplaintTarget; label: string }[] = [
   { value: "event_or_festival", label: "Event or festival" },
@@ -27,27 +25,6 @@ const targets: { value: ComplaintTarget; label: string }[] = [
   { value: "general", label: "General" },
   { value: "core_member", label: "Core member" },
 ];
-
-function actionContext(viewer: ReturnType<typeof useViewer>) {
-  return { viewer, now: new Date().toISOString() };
-}
-
-function TurnstilePlaceholder() {
-  return (
-    <div
-      aria-label="Verification placeholder"
-      className="flex min-h-16 items-center gap-3 border border-dashed border-border bg-surface px-4 py-3 text-sm text-muted"
-    >
-      <span
-        aria-hidden="true"
-        className="flex size-6 items-center justify-center border border-gold text-accent"
-      >
-        ✓
-      </span>
-      Verification (Cloudflare Turnstile) — placeholder
-    </div>
-  );
-}
 
 function ComplaintRail({
   canConfidential,
@@ -68,6 +45,16 @@ function ComplaintRail({
   checkedStatus,
   checkMessage,
   pending,
+  complaintToken,
+  setComplaintToken,
+  complaintResetKey,
+  complaintVerificationOpen,
+  setComplaintVerificationOpen,
+  caseToken,
+  setCaseToken,
+  caseResetKey,
+  caseVerificationOpen,
+  setCaseVerificationOpen,
   onComplaintSubmit,
   onCaseCodeCheck,
 }: {
@@ -89,6 +76,16 @@ function ComplaintRail({
   checkedStatus: string | null;
   checkMessage: string;
   pending: boolean;
+  complaintToken: string | null;
+  setComplaintToken: (token: string | null) => void;
+  complaintResetKey: number;
+  complaintVerificationOpen: boolean;
+  setComplaintVerificationOpen: (open: boolean) => void;
+  caseToken: string | null;
+  setCaseToken: (token: string | null) => void;
+  caseResetKey: number;
+  caseVerificationOpen: boolean;
+  setCaseVerificationOpen: (open: boolean) => void;
   onComplaintSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCaseCodeCheck: (event: FormEvent<HTMLFormElement>) => void;
 }) {
@@ -182,7 +179,10 @@ function ComplaintRail({
                 <Checkbox
                   checked={anonymous}
                   disabled={!canConfidential}
-                  onChange={(event) => setAnonymous(event.target.checked)}
+                  onChange={(event) => {
+                    setAnonymous(event.target.checked);
+                    setComplaintVerificationOpen(event.target.checked);
+                  }}
                 />
                 <span>Submit anonymously</span>
               </label>
@@ -193,14 +193,26 @@ function ComplaintRail({
                 <Notice tone="info">
                   <p>
                     Our database stores no user ID, session or IP with this
-                    complaint · date only.
-                  </p>
-                  <p className="mt-2 text-xs leading-5 text-muted">
-                    Our hosting provider may keep standard server logs that we
-                    don&apos;t control.
+                    complaint · date only. Cloudflare&apos;s verification check
+                    sees your connection, and our hosting provider may keep
+                    standard server logs that we don&apos;t control.
                   </p>
                 </Notice>
-                <TurnstilePlaceholder />
+                {complaintVerificationOpen ? (
+                  <TurnstileWidget
+                    action="anonymous_complaint"
+                    onToken={setComplaintToken}
+                    resetKey={complaintResetKey}
+                  />
+                ) : (
+                  <button
+                    className="btn bo"
+                    type="button"
+                    onClick={() => setComplaintVerificationOpen(true)}
+                  >
+                    Start verification
+                  </button>
+                )}
               </div>
             )}
 
@@ -257,31 +269,21 @@ function ComplaintRail({
               </p>
             </div>
 
-            {complaintError && isDemo && (
-              <p className="text-sm text-accent" role="alert">
-                {complaintError}
-              </p>
-            )}
-            {complaintError && !isDemo && (
+            {complaintError && (
               <Notice tone="error">{complaintError}</Notice>
             )}
             <button
               className="btn bp w-full disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
               type="submit"
               disabled={
-                (!isDemo && (anonymous || pending))
+                (anonymous && !complaintToken)
+                || pending
                 || characterCount < 20
                 || characterCount > 3000
               }
             >
               Send complaint <ArrowUpRight aria-hidden="true" size={17} />
             </button>
-            {!isDemo && anonymous && (
-              <Notice tone="info">
-                Anonymous complaint submission is not available yet.
-                {/* [DEV-PLACEHOLDER] remove in Prompt 5b */}
-              </Notice>
-            )}
           </form>
         )}
 
@@ -299,16 +301,25 @@ function ComplaintRail({
                 placeholder="Enter your one-time code"
                 required
               />
-              <button className="btn bo px-4 py-2" type="submit" disabled={!isDemo}>
+              <button className="btn bo px-4 py-2" type="submit" disabled={!caseToken || pending}>
                 Check status
               </button>
             </div>
           </Field>
-          {!isDemo && (
-            <Notice tone="info">
-              Case-code status checks are not available yet.
-              {/* [DEV-PLACEHOLDER] remove in Prompt 5b */}
-            </Notice>
+          {caseVerificationOpen ? (
+            <TurnstileWidget
+              action="case_code"
+              onToken={setCaseToken}
+              resetKey={caseResetKey}
+            />
+          ) : (
+            <button
+              className="btn bo mt-3"
+              type="button"
+              onClick={() => setCaseVerificationOpen(true)}
+            >
+              Start verification
+            </button>
           )}
           {checkedStatus && (
             <p
@@ -334,8 +345,6 @@ export default function CommunityExperience({
 }: {
   initialMemberCount: number;
 }) {
-  const state = useDemoState();
-  const hydrated = useHydrated();
   const viewer = useViewer();
   const [anonymous, setAnonymous] = useState(false);
   const [target, setTarget] = useState<ComplaintTarget>("general");
@@ -346,86 +355,69 @@ export default function CommunityExperience({
   const [caseCodeInput, setCaseCodeInput] = useState("");
   const [checkedStatus, setCheckedStatus] = useState<string | null>(null);
   const [checkMessage, setCheckMessage] = useState("");
-  const [communityMessage, setCommunityMessage] = useState("");
   const [complaintPending, startComplaintTransition] = useTransition();
+  const [complaintToken, setComplaintToken] = useState<string | null>(null);
+  const [complaintResetKey, setComplaintResetKey] = useState(0);
+  const [complaintVerificationOpen, setComplaintVerificationOpen] = useState(false);
+  const [caseToken, setCaseToken] = useState<string | null>(null);
+  const [caseResetKey, setCaseResetKey] = useState(0);
+  const [caseVerificationOpen, setCaseVerificationOpen] = useState(false);
   const canConfidential = can(viewer, "confidential_complaint");
   const isAnonymous = anonymous || !canConfidential;
   const characterCount = graphemeLength(body.trim());
-  const memberCount = isDemo && hydrated
-    ? state.communityMembers.filter((member) => member.leftAt === null).length
-    : initialMemberCount;
-  const isMember = Boolean(
-    isDemo &&
-    viewer.id &&
-      state.communityMembers.some(
-        (member) => member.userId === viewer.id && member.leftAt === null,
-      ),
-  );
+  const memberCount = initialMemberCount;
 
   async function handleComplaintSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setComplaintError("");
     setCaseCode(null);
-    if (isDemo) {
-      const result = await submitComplaint(actionContext(viewer), {
-        channel: isAnonymous ? "anonymous" : "confidential",
-        target,
-        body,
-      });
-      if (!result.ok) {
-        setComplaintError(result.message);
-        return;
-      }
-      setCaseCode(result.data.caseCode);
-      setCopied(false);
-      setBody("");
-      return;
-    }
-    if (isAnonymous) return;
     startComplaintTransition(async () => {
-      const result = await submitComplaintAction({ target, body });
-      if (!result.ok) {
-        setComplaintError(result.message);
-        return;
+      try {
+        const result = isAnonymous
+          ? complaintToken
+            ? await submitAnonymousComplaintAction({
+                target,
+                body,
+                turnstileToken: complaintToken,
+              })
+            : null
+          : await submitComplaintAction({ target, body });
+        if (!result) return;
+        if (!result.ok) {
+          setComplaintError(result.message);
+          return;
+        }
+        setCaseCode(result.data.caseCode);
+        setCopied(false);
+        setBody("");
+      } finally {
+        if (isAnonymous) {
+          setComplaintToken(null);
+          setComplaintResetKey((key) => key + 1);
+        }
       }
-      setCaseCode(result.data.caseCode);
-      setCopied(false);
-      setBody("");
     });
   }
 
   async function handleCaseCodeCheck(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isDemo) return;
     setCheckedStatus(null);
     setCheckMessage("");
-    const result = await checkComplaintCaseCode(actionContext(viewer), {
-      caseCode: caseCodeInput,
-    });
-    if (!result.ok) {
-      setCheckMessage(result.message);
-      return;
+    if (!caseToken) return;
+    try {
+      const result = await checkCaseCodeAction({
+        code: caseCodeInput,
+        turnstileToken: caseToken,
+      });
+      if (!result.ok) {
+        setCheckMessage(result.message);
+        return;
+      }
+      setCheckedStatus(result.data.status);
+    } finally {
+      setCaseToken(null);
+      setCaseResetKey((key) => key + 1);
     }
-    if (result.data === null) {
-      setCheckMessage("No matching case code.");
-      return;
-    }
-    setCheckedStatus(result.data);
-  }
-
-  function toggleMembership() {
-    if (!isDemo) return;
-    setCommunityMessage("");
-    const result = isMember
-      ? leaveCommunity(actionContext(viewer))
-      : joinCommunity(actionContext(viewer));
-    setCommunityMessage(
-      result.ok
-        ? isMember
-          ? "You have left the community."
-          : "You have joined the community."
-        : result.message,
-    );
   }
 
   return (
@@ -488,24 +480,11 @@ export default function CommunityExperience({
                 {memberCount === 1 ? "student has" : "students have"} joined
                 the community.
               </p>
-              {viewer.role === "student" || viewer.role === "admin" ? isDemo ? (
-                <button
-                  className="btn bp mt-auto w-fit"
-                  type="button"
-                  onClick={toggleMembership}
-                >
-                  {isMember ? "Leave Community" : "Join Community"}
-                </button>
-              ) : (
+              {viewer.role === "student" || viewer.role === "admin" ? (
                 <JoinCommunityReal />
               ) : (
                 <p className="mt-auto min-h-11 pt-3 font-semibold text-accent">
                   Sign in to join
-                </p>
-              )}
-              {communityMessage && (
-                <p className="mt-3 text-sm text-muted" role="status">
-                  {communityMessage}
                 </p>
               )}
             </SurfaceCard>
@@ -532,6 +511,16 @@ export default function CommunityExperience({
             checkedStatus={checkedStatus}
             checkMessage={checkMessage}
             pending={complaintPending}
+            complaintToken={complaintToken}
+            setComplaintToken={setComplaintToken}
+            complaintResetKey={complaintResetKey}
+            complaintVerificationOpen={complaintVerificationOpen}
+            setComplaintVerificationOpen={setComplaintVerificationOpen}
+            caseToken={caseToken}
+            setCaseToken={setCaseToken}
+            caseResetKey={caseResetKey}
+            caseVerificationOpen={caseVerificationOpen}
+            setCaseVerificationOpen={setCaseVerificationOpen}
             onComplaintSubmit={handleComplaintSubmit}
             onCaseCodeCheck={handleCaseCodeCheck}
           />

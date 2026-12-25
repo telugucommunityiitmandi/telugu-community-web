@@ -2,10 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { DemoViewerProvider, useViewer as useDemoViewer } from "@/lib/demo/viewer";
-import { useHydrated } from "@/lib/demo/store";
 import { ConfirmBatchPrompt } from "@/lib/auth/ConfirmBatchPrompt";
-import { isDemo } from "@/lib/seams/viewer";
 import { authClient } from "@/lib/auth/auth-client";
 import { getMyViewer } from "@/app/actions/session";
 import { guestViewer, ViewerContext } from "@/lib/auth/viewer-context";
@@ -20,24 +17,7 @@ export function AuthRuntime({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("tcw:auth-router-refresh", refresh);
   }, [router]);
 
-  if (isDemo) {
-    return (
-      <DemoViewerProvider>
-        <DemoViewerRuntime>{children}</DemoViewerRuntime>
-      </DemoViewerProvider>
-    );
-  }
   return <AuthenticatedRuntime>{children}</AuthenticatedRuntime>;
-}
-
-function DemoViewerRuntime({ children }: { children: ReactNode }) {
-  const viewer = useDemoViewer();
-  const hydrated = useHydrated();
-  return (
-    <ViewerContext.Provider value={hydrated ? viewer : guestViewer}>
-      {children}
-    </ViewerContext.Provider>
-  );
 }
 
 function isViewer(value: unknown): value is Viewer {

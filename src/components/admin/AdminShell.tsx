@@ -7,7 +7,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { useAdminFeedback, AdminFeedbackProvider } from "@/components/admin/AdminFeedback";
 import { AdminDataProvider } from "@/components/admin/useAdminData";
 import { getRoleLabel } from "@/lib/labels";
-import { isDemo, useUnreadCount, useViewer } from "@/lib/seams/viewer";
+import { useUnreadCount, useViewer } from "@/lib/seams/viewer";
 
 export type AdminTabId =
   | "festivals"
@@ -85,11 +85,6 @@ function ShellContent({ tabs }: { tabs: readonly AdminTabDefinition[] }) {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <Link className="btn bgh inline-flex items-center justify-center" href="/">View site →</Link>
-          {isDemo && (
-            <span className="inline-flex min-h-10 items-center rounded-full border border-border-strong px-4 text-sm text-gold-text">
-              Demo data stays in this browser only.
-            </span>
-          )}
         </div>
       </header>
       <div className="mt-6">

@@ -12,10 +12,9 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { listComplaintsFor } from "@/lib/demo/visibility";
-import { isDemoMode } from "@/lib/demo-mode";
+import { useRouter } from "next/navigation";
 import { useViewer } from "@/lib/seams/viewer";
-import { can } from "@/lib/demo/permissions";
+import { can } from "@/lib/permissions";
 import { balanceReport } from "@/lib/teams";
 import { seatsTaken } from "@/lib/seats";
 import { formatIST, getEventDisplayStatus, istDateKey } from "@/lib/time";
@@ -32,8 +31,12 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal as UIKitModal } from "@/components/ui/Modal";
 import { Drawer } from "@/components/ui/Drawer";
 import { DataTable as AdminDataTable } from "@/components/admin/DataTable";
-import { previewAsAdmin } from "@/lib/seams/viewer";
 import { useAdminData, type AdminData } from "@/components/admin/useAdminData";
+import {
+  escalateComplaintAction,
+  markComplaintReadAction,
+  setComplaintStatusAction,
+} from "@/app/actions/inbox";
 import type {
   AcademicYear,
   ComplaintStatus,
@@ -185,8 +188,8 @@ function EventEditor({
   const [maxTeamSize, setMaxTeamSize] = useState(registration?.mode === "self_teams" ? String(registration.maxTeamSize) : "5");
   const [paymentEnabled, setPaymentEnabled] = useState(Boolean(existing?.payment));
   const [amount, setAmount] = useState(existing?.payment ? String(existing.payment.amountInr) : "");
-  const [payeeName, setPayeeName] = useState(existing?.payment?.payeeName ?? "Demo Community Collector");
-  const [payeeUpiId, setPayeeUpiId] = useState(existing?.payment?.payeeUpiId ?? "demo.collector@upi");
+  const [payeeName, setPayeeName] = useState(existing?.payment?.payeeName ?? "");
+  const [payeeUpiId, setPayeeUpiId] = useState(existing?.payment?.payeeUpiId ?? "");
   const [seatHoldHours, setSeatHoldHours] = useState(existing?.payment ? String(existing.payment.seatHoldHours) : "4");
   const { notify } = useAdminFeedback();
 
@@ -336,12 +339,12 @@ function EventEditor({
           <legend className="px-2 text-sm font-semibold">Payment</legend>
           <>
             <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
-              <input type="checkbox" checked={paymentEnabled} onChange={(event) => setPaymentEnabled(event.target.checked)} /> Configure payment (fictional demo details only)
+              <input type="checkbox" checked={paymentEnabled} onChange={(event) => setPaymentEnabled(event.target.checked)} /> Configure payment
             </label>
             {paymentEnabled && <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <Field label="Amount (INR)"><input className={inputClass} type="number" min="1" step="1" required value={amount} onChange={(event) => setAmount(event.target.value)} /></Field>
-              <Field label="Fictional payee name"><input className={inputClass} required value={payeeName} onChange={(event) => setPayeeName(event.target.value)} /></Field>
-              <Field label="Fictional UPI ID"><input className={inputClass} required value={payeeUpiId} onChange={(event) => setPayeeUpiId(event.target.value)} /></Field>
+              <Field label="Payee name"><input className={inputClass} aria-describedby="payee-name-hint" required value={payeeName} onChange={(event) => setPayeeName(event.target.value)} /><span id="payee-name-hint" className="text-xs text-muted">The student collecting money for this event.</span></Field>
+              <Field label="UPI ID"><input className={inputClass} aria-describedby="payee-upi-hint" required value={payeeUpiId} onChange={(event) => setPayeeUpiId(event.target.value)} /><span id="payee-upi-hint" className="text-xs text-muted">Money goes straight to this UPI ID. Check it carefully before saving.</span></Field>
               <Field label="Seat hold (hours)"><input className={inputClass} type="number" min="0" step="1" required value={seatHoldHours} onChange={(event) => setSeatHoldHours(event.target.value)} /></Field>
             </div>}
           </>
@@ -672,15 +675,9 @@ function RegistrationsTab({ viewer, editable }: { viewer: Viewer; editable: bool
       ["Name", "Email", "Year", "Status", "Payment", "Checked in"],
       ...visible.map((row) => [row.userName, row.userEmail, row.year, row.status, row.payment?.status ?? "not_required", row.checkedInAt ? "Yes" : "No"]),
     ];
-    if (isDemoMode) {
-      const result = await actions.recordExport(context(viewer), { label: event.title.en, entityId: event.id, rowCount: visible.length });
-      if (!result.ok) { setMessage(result.message); return; }
-      downloadCsv(`${event.id}-${istDateKey(now)}.csv`, rows);
-    } else {
-      downloadCsv(`${event.id}-${istDateKey(now)}.csv`, rows);
-      const result = await actions.recordExport(context(viewer), { label: event.title.en, entityId: event.id, rowCount: visible.length });
-      if (!result.ok) { setMessage(result.message); return; }
-    }
+    downloadCsv(`${event.id}-${istDateKey(now)}.csv`, rows);
+    const result = await actions.recordExport(context(viewer), { label: event.title.en, entityId: event.id, rowCount: visible.length });
+    if (!result.ok) { setMessage(result.message); return; }
     setMessage(`Exported ${visible.length} registrations.`);
   }
 
@@ -726,13 +723,12 @@ function RegistrationsTab({ viewer, editable }: { viewer: Viewer; editable: bool
             viewer={viewer}
             onAction={changeFlag}
             onPayment={changePayment}
-            realMode={!isDemoMode}
             setMessage={setMessage}
           />
         )}
       />
       <h3 className="mt-6 font-semibold">Refund pending</h3>
-      <ul className="mt-2 space-y-2">{registrations.filter((item) => item.payment?.status === "refund_pending").map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-border p-3 text-sm">{item.userName} · ₹{item.payment?.amountInr} · withdrawn {item.withdrawnAt ? formatIST(item.withdrawnAt) : ""}{editable && !isDemoMode && <button className={buttonClass} type="button" onClick={() => changePayment(item.id, "refunded")}>Mark refunded</button>}</li>)}</ul>
+      <ul className="mt-2 space-y-2">{registrations.filter((item) => item.payment?.status === "refund_pending").map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 border border-border p-3 text-sm">{item.userName} · ₹{item.payment?.amountInr} · withdrawn {item.withdrawnAt ? formatIST(item.withdrawnAt) : ""}{editable && <button className={buttonClass} type="button" onClick={() => changePayment(item.id, "refunded")}>Mark refunded</button>}</li>)}</ul>
       {message && <ActionNotice error={message.includes("cannot") || message.includes("must")}>{message}</ActionNotice>}
       {!editable && <p className="mt-3 text-sm text-muted">Advisor view · read only.</p>}
     </section>
@@ -745,7 +741,6 @@ function RegistrationRow({
   viewer,
   onAction,
   onPayment,
-  realMode,
   setMessage,
 }: {
   registration: Registration;
@@ -753,40 +748,18 @@ function RegistrationRow({
   viewer: Viewer;
   onAction: (id: string, op: "verify" | "reject" | "check_in" | "undo_check_in") => void;
   onPayment: (id: string, decision: "verify" | "reject" | "reopen" | "refunded") => void;
-  realMode: boolean;
   setMessage: (message: string) => void;
 }) {
   const { actions } = useAdminData();
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState(registration.userName);
-  const [email, setEmail] = useState(registration.userEmail);
-  const [year, setYear] = useState<AcademicYear>(registration.year);
-  const [error, setError] = useState("");
   const muted = registration.status === "withdrawn";
-  async function save() {
-    const result = await actions.adminUpdateRegistration(context(viewer), {
-      registrationId: registration.id,
-      userName: name,
-      userEmail: email,
-      year,
-    });
-    if (!result.ok) { setError(result.message); return; }
-    setError("");
-    setEditing(false);
-    setMessage("Registration details updated.");
-  }
   return <tr className={`border-b border-border ${muted ? "opacity-50" : ""}`}>
-    <td className="px-3 py-3">{editing ? <div className="min-w-60 space-y-1">
-      <input className="min-h-11 w-full border border-border-strong bg-bg px-2" aria-label="Participant name" value={name} onChange={(event) => setName(event.target.value)} />
-      <input className="min-h-11 w-full border border-border-strong bg-bg px-2" aria-label="Participant demo email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-      {error && <ActionNotice error>{error}</ActionNotice>}
-    </div> : <><strong>{registration.userName}</strong><div className="text-xs text-muted">{registration.userEmail}</div></>}</td>
-    <td className="px-3 py-3">{editing ? <select aria-label="Academic year" className="min-h-11 border border-border-strong bg-bg px-2" value={year} onChange={(event) => setYear(event.target.value as AcademicYear)}>{years.map((item) => <option key={item} value={item}>{item}</option>)}</select> : registration.year}</td>
+    <td className="px-3 py-3"><strong>{registration.userName}</strong><div className="text-xs text-muted">{registration.userEmail}</div></td>
+    <td className="px-3 py-3">{registration.year}</td>
     <td className="px-3 py-3">{registration.status}</td>
     <td className="px-3 py-3">{registration.payment?.status ?? "Not required"}{registration.payment?.utr && <div className="font-mono text-xs text-muted">UTR {registration.payment.utr}</div>}</td>
     <td className="px-3 py-3">{registration.checkedInAt ? `Checked in · ${formatIST(registration.checkedInAt)}` : "Not checked in"}</td>
     <td className="px-3 py-3"><div className="flex flex-wrap gap-2">
-      {editable && (registration.payment?.status === "pending_verification" || (realMode && registration.payment?.status === "verified")) && (
+      {editable && (registration.payment?.status === "pending_verification" || registration.payment?.status === "verified") && (
         <button className={buttonClass} type="button" onClick={() => onPayment(registration.id, registration.payment?.status === "verified" ? "reopen" : "verify")}>UPI Verified{registration.payment?.status === "verified" ? " ✓" : ""}</button>
       )}
       {editable && registration.payment?.status === "pending_verification" && <>
@@ -798,9 +771,6 @@ function RegistrationRow({
           setMessage(result.ok ? "Registration withdrawn by admin." : result.message);
         });
       }}>Withdraw</button>}
-      {editable && (editing
-        ? <><button className={buttonClass} type="button" onClick={save}>Save edit</button><button className={buttonClass} type="button" onClick={() => setEditing(false)}>Cancel edit</button></>
-        : realMode ? null : <button className={buttonClass} type="button" onClick={() => setEditing(true)}>Edit</button>)}
     </div></td>
   </tr>;
 }
@@ -990,15 +960,9 @@ function VolunteersTab({ viewer, editable }: { viewer: Viewer; editable: boolean
       ["Name", "Email", "Preferred area", "Signed up", "Withdrawn"],
       ...volunteers.map((item) => [item.userName, item.userEmail, item.area, formatIST(item.createdAt), item.withdrawnAt ? "Yes" : "No"]),
     ];
-    if (isDemoMode) {
-      const response = await actions.recordExport(context(viewer), { label: `${festival.name.en} volunteers`, entityId: festival.id, rowCount: volunteers.length });
-      if (!response.ok) { setMessage(response.message); return; }
-      downloadCsv(`${festival.slug}-volunteers-${istDateKey(new Date())}.csv`, rows);
-    } else {
-      downloadCsv(`${festival.slug}-volunteers-${istDateKey(new Date())}.csv`, rows);
-      const response = await actions.recordExport(context(viewer), { label: `${festival.name.en} volunteers`, entityId: festival.id, rowCount: volunteers.length });
-      if (!response.ok) { setMessage(response.message); return; }
-    }
+    downloadCsv(`${festival.slug}-volunteers-${istDateKey(new Date())}.csv`, rows);
+    const response = await actions.recordExport(context(viewer), { label: `${festival.name.en} volunteers`, entityId: festival.id, rowCount: volunteers.length });
+    if (!response.ok) { setMessage(response.message); return; }
     setMessage(`Exported ${volunteers.length} volunteers.`);
   }
   return <section>
@@ -1036,24 +1000,30 @@ function VolunteersTab({ viewer, editable }: { viewer: Viewer; editable: boolean
   </section>;
 }
 
-function ComplaintsTab({ viewer, editable }: { viewer: Viewer; editable: boolean }) {
-  const { actions } = useAdminData();
+function ComplaintsTab({ editable }: { editable: boolean }) {
+  const { data, refresh } = useAdminData();
+  const router = useRouter();
   const [channel, setChannel] = useState<"all" | "confidential" | "anonymous">("all");
   const [status, setStatus] = useState<ComplaintStatus | "">("");
   const [selectedId, setSelectedId] = useState("");
   const [message, setMessage] = useState("");
-  if (!isDemoMode) {
-    // [DEV-PLACEHOLDER] remove in Prompt 5b
-    return <p className="text-sm text-muted">Complaints arrive in the next step.</p>;
-  }
-  const complaintRows = listComplaintsFor(viewer);
+  const complaintRows = data.complaints;
   const filtered = complaintRows.filter((item) => (channel === "all" || item.channel === channel) && (!status || item.status === status));
   const selected = complaintRows.find((item) => item.id === selectedId);
-  function updateStatus(next: ComplaintStatus) {
+  async function afterAction<T>(result: { ok: true; data: T } | { ok: false; message: string }, success: string) {
+    setMessage(result.ok ? success : result.message);
+    if (result.ok) {
+      await refresh();
+      router.refresh();
+      window.dispatchEvent(new Event("tcw:unread-changed"));
+    }
+  }
+  async function updateStatus(next: ComplaintStatus) {
     if (!selected) return;
-    void actions.setComplaintStatus(context(viewer), { complaintId: selected.id, status: next }).then((outcome) => {
-      setMessage(outcome.ok ? `Complaint marked ${next}.` : outcome.message);
-    });
+    await afterAction(
+      await setComplaintStatusAction({ id: selected.id, status: next }),
+      `Complaint marked ${next}.`,
+    );
   }
   return <section>
     <div>
@@ -1080,19 +1050,18 @@ function ComplaintsTab({ viewer, editable }: { viewer: Viewer; editable: boolean
         {selected.readAt && <p className="mt-3 text-xs text-muted">Read by {selected.readBy?.name ?? "admin"} · {formatIST(selected.readAt)}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           {!selected.readAt && <button className={buttonClass} type="button" onClick={() => {
-            void actions.markComplaintRead(context(viewer), { complaintId: selected.id }).then((response) => {
-              setMessage(response.ok ? "Marked read." : response.message);
-            });
+            void markComplaintReadAction({ id: selected.id }).then((response) =>
+              afterAction(response, "Marked read."),
+            );
           }}>Mark read</button>}
-          {editable && <select aria-label="Update complaint status" className="min-h-11 border border-border-strong bg-bg px-2" value={selected.status} onChange={(event) => updateStatus(event.target.value as ComplaintStatus)}>{statuses.map((item) => <option key={item} value={item}>{item}</option>)}</select>}
+          <select aria-label="Update complaint status" className="min-h-11 border border-border-strong bg-bg px-2" value={selected.status} onChange={(event) => { void updateStatus(event.target.value as ComplaintStatus); }}>{statuses.map((item) => <option key={item} value={item}>{item}</option>)}</select>
           {editable && selected.route === "core_admins" && <button className={buttonClass} type="button" onClick={() => {
-            void actions.escalateComplaint(context(viewer), { complaintId: selected.id }).then((response) => {
-              setMessage(response.ok ? "Escalated to the Faculty Advisor." : response.message);
+            void escalateComplaintAction({ id: selected.id }).then(async (response) => {
+              await afterAction(response, "Escalated to the Faculty Advisor.");
               if (response.ok) setSelectedId("");
             });
           }}>Escalate to Faculty Advisor</button>}
         </div>
-        {!editable && <p className="mt-4 text-xs text-muted">Advisor view · read-only complaints.</p>}
       </>}
     </Drawer>
     <p className="mt-3 text-xs text-muted">Complaints are never deletable or exportable. Complaint text and submitter details are never written to the audit log.</p>
@@ -1145,7 +1114,7 @@ function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boo
     {message && <ActionNotice error={message.includes("At least") || message.includes("Use ") || message.includes("already")}>{message}</ActionNotice>}
     <div className="mt-8 border-t border-border pt-5">
       <h3 className="serif text-xl font-semibold">Audit log</h3>
-      {!isDemoMode && editable && <div className="mt-3 flex flex-wrap gap-2">
+      {editable && <div className="mt-3 flex flex-wrap gap-2">
         <button className={buttonClass} type="button" onClick={() => {
           void actions.exportEverything().then((response) => {
             if (!response.ok) {
@@ -1198,7 +1167,6 @@ function CommitteeAuditTab({ viewer, editable }: { viewer: Viewer; editable: boo
 
 export default function AdminWorkspace() {
   const viewer = useViewer();
-  const [switchError, setSwitchError] = useState("");
   const privileged = viewer.role === "admin" || viewer.role === "advisor";
   const editable = viewer.role === "admin";
   const allowedTabs = useMemo(() => tabs.filter((tab) => {
@@ -1210,33 +1178,17 @@ export default function AdminWorkspace() {
     return can(viewer, "view_committee") || can(viewer, "view_audit");
   }), [viewer]);
 
-  function switchToAdmin() {
-    try {
-      previewAsAdmin();
-      setSwitchError("");
-    } catch (error) {
-      setSwitchError(error instanceof Error ? error.message : "Could not switch to demo admin.");
-    }
-  }
-
   if (!privileged) return (
     <section className="mx-auto min-h-[65vh] w-full max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8">
       <div className="max-w-3xl">
         <PageHeader
           eyebrow="Restricted workspace"
           title="Admin access required"
-          description="This workspace is for active community admins and the Faculty Advisor. The prototype uses fictional sample data; no real changes are made."
-          actions={isDemoMode ? (
-            <button className={`${buttonClass} border-accent bg-accent px-5 text-on-inverse`} type="button" onClick={switchToAdmin}>
-              Switch to Demo Admin Preview
-            </button>
-          ) : undefined}
+          description="This workspace is for active community admins and the Faculty Advisor."
         />
         <div className="mt-6">
-          <Notice tone={switchError ? "error" : "info"} title={switchError ? "Preview unavailable" : "Access restricted"}>
-            {switchError || (isDemoMode
-              ? "Use the demo preview to explore the committee console."
-              : "Sign in with an authorized institute account to continue.")}
+          <Notice tone="info" title="Access restricted">
+            Sign in with an authorized institute account to continue.
           </Notice>
         </div>
       </div>
@@ -1248,7 +1200,7 @@ export default function AdminWorkspace() {
     registrations: <RegistrationsTab viewer={viewer} editable={editable} />,
     teams: <TeamsTab viewer={viewer} editable={editable} />,
     volunteers: <VolunteersTab viewer={viewer} editable={editable} />,
-    complaints: <ComplaintsTab viewer={viewer} editable={editable} />,
+    complaints: <ComplaintsTab editable={editable} />,
     committee: <CommitteeAuditTab viewer={viewer} editable={editable} />,
   };
   const visibleTabs: AdminTabDefinition[] = allowedTabs.map((tab) => ({

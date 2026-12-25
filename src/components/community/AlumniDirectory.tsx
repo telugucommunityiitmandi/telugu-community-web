@@ -7,11 +7,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { Notice } from "@/components/ui/Notice";
 import { SurfaceCard } from "@/components/ui/SurfaceCard";
+import { TurnstileWidget } from "@/components/ui/TurnstileWidget";
 import { site } from "@/config/site";
-import { submitAlumniProfile } from "@/lib/demo/actions";
-import { useDemoState, useHydrated } from "@/lib/demo/store";
-import { isDemo, useViewer } from "@/lib/seams/viewer";
-import { toPublicAlumniProfile } from "@/lib/public";
+import { submitAlumniProfileAction } from "@/app/actions/public";
 import { isLinkedInProfileUrl, safeHttpUrl } from "@/lib/safe-url";
 import type { AlumniTag, PublicAlumniProfile } from "@/lib/types";
 
@@ -24,10 +22,6 @@ const tagOptions: { value: AlumniTag; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-function context(viewer: ReturnType<typeof useViewer>) {
-  return { viewer, now: new Date().toISOString() };
-}
-
 function AlumniOptInModal({
   onClose,
   onSubmitted,
@@ -35,7 +29,6 @@ function AlumniOptInModal({
   onClose: () => void;
   onSubmitted: () => void;
 }) {
-  const viewer = useViewer();
   const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [batch, setBatch] = useState("");
@@ -44,28 +37,39 @@ function AlumniOptInModal({
   const [canHelpWith, setCanHelpWith] = useState<AlumniTag[]>([]);
   const [consent, setConsent] = useState(false);
   const [error, setError] = useState("");
+  const [token, setToken] = useState<string | null>(null);
+  const [resetKey, setResetKey] = useState(0);
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
     nameRef.current?.focus();
   }, []);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!isDemo) return;
     setError("");
-    const result = submitAlumniProfile(context(viewer), {
-      name,
-      batch,
-      org,
-      linkedinUrl,
-      canHelpWith,
-      consent,
-    });
-    if (!result.ok) {
-      setError(result.message);
-      return;
+    if (!token) return;
+    setPending(true);
+    try {
+      const result = await submitAlumniProfileAction({
+        name,
+        batch,
+        org,
+        linkedinUrl: linkedinUrl.trim() || null,
+        canHelpWith,
+        consent: true,
+        turnstileToken: token,
+      });
+      if (!result.ok) {
+        setError(result.message);
+        return;
+      }
+      onSubmitted();
+    } finally {
+      setToken(null);
+      setResetKey((key) => key + 1);
+      setPending(false);
     }
-    onSubmitted();
   }
 
   return (
@@ -159,6 +163,11 @@ function AlumniOptInModal({
             team
           </span>
         </label>
+        <TurnstileWidget
+          action="alumni_optin"
+          onToken={setToken}
+          resetKey={resetKey}
+        />
         {error && <Notice tone="error">{error}</Notice>}
         <div className="flex flex-wrap justify-end gap-3">
           <button type="button" onClick={onClose} className="btn bo">
@@ -167,7 +176,7 @@ function AlumniOptInModal({
           <button
             type="submit"
             className="btn bp disabled:opacity-50"
-            disabled={!consent}
+            disabled={!consent || !token || pending}
           >
             Submit for approval <ArrowUpRight aria-hidden="true" size={17} />
           </button>
@@ -182,8 +191,6 @@ export default function AlumniDirectory({
 }: {
   initialProfiles: readonly PublicAlumniProfile[];
 }) {
-  const state = useDemoState();
-  const hydrated = useHydrated();
   const [query, setQuery] = useState("");
   const [batchFilter, setBatchFilter] = useState("");
   const [tagFilter, setTagFilter] = useState<AlumniTag | "">("");
@@ -201,11 +208,7 @@ export default function AlumniDirectory({
     }
   }, [modalOpen]);
 
-  const profiles = isDemo && hydrated
-    ? state.alumni
-      .filter((profile) => profile.status === "approved")
-      .map(toPublicAlumniProfile)
-    : initialProfiles;
+  const profiles = initialProfiles;
   const batches = Array.from(
     new Set(profiles.map((profile) => profile.batch)),
   ).sort((a, b) => b.localeCompare(a));
@@ -223,7 +226,7 @@ export default function AlumniDirectory({
 
   function handleSubmitted() {
     setModalOpen(false);
-    setSuccessMessage("Appears after core-team approval");
+    setSuccessMessage("Appears after core-team approval.");
   }
 
   return (
@@ -243,24 +246,17 @@ export default function AlumniDirectory({
           {successMessage && (
             <Notice tone="success">{successMessage}</Notice>
           )}
-          {isDemo ? (
-            <button
-              ref={triggerRef}
-              type="button"
-              onClick={() => {
-                setSuccessMessage("");
-                setModalOpen(true);
-              }}
-              className="btn bp"
-            >
-              Alumni Opt-In <ArrowUpRight aria-hidden="true" size={17} />
-            </button>
-          ) : (
-            <Notice tone="info">
-              Sign-ups are being connected.
-              {/* [DEV-PLACEHOLDER] remove in Prompt 5b */}
-            </Notice>
-          )}
+          <button
+            ref={triggerRef}
+            type="button"
+            onClick={() => {
+              setSuccessMessage("");
+              setModalOpen(true);
+            }}
+            className="btn bp"
+          >
+            Alumni Opt-In <ArrowUpRight aria-hidden="true" size={17} />
+          </button>
         </div>
       </div>
 
@@ -349,7 +345,7 @@ export default function AlumniDirectory({
       ) : (
         <EmptyState title="No approved alumni match those filters yet." />
       )}
-      {isDemo && modalOpen && (
+      {modalOpen && (
         <AlumniOptInModal
           onClose={() => setModalOpen(false)}
           onSubmitted={handleSubmitted}

@@ -3,7 +3,7 @@ import { Inter, Noto_Sans_Telugu, Playfair_Display } from "next/font/google";
 import { Suspense } from "react";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
-import { DemoToolbarLoader } from "@/components/layout/DemoToolbarLoader";
+import { InAppBrowserNotice } from "@/components/ui/InAppBrowserNotice";
 import { site } from "@/config/site";
 import { AuthRuntime } from "@/lib/auth/runtime";
 import "./globals.css";
@@ -38,8 +38,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${playfair.variable} ${inter.variable} ${notoTelugu.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col">
+        <InAppBrowserNotice />
         <AuthRuntime>
-          <DemoToolbarLoader />
           <Suspense fallback={<div aria-hidden="true" className="sticky top-0 z-50 h-[77px] border-b border-border bg-bg/90 backdrop-blur-md" />}>
             <Navbar />
           </Suspense>

@@ -5,11 +5,12 @@ import {
   alumniProfiles, auditLog, committeeMembers, communityMembers, events, festivals, registrations,
   resultPlacements, results, teamMembers, teamSets, teams, terms, volunteerSignups,
 } from "@/db/schema";
+import { listComplaints, type StaffRole } from "@/server/repos/complaintsRepo";
 import type {
   ActorRef, DemoState, FestivalEvent, LocalizedText, Registration, RegistrationConfig, SkillLevel, TeamSet,
 } from "@/lib/types";
 
-/** Same shapes as the demo store, so the admin UI can read either. Complaints arrive in Prompt 5b. */
+/** Complaint visibility follows the viewer role (see complaintsRepo). */
 export type AdminSnapshot = Pick<
   DemoState,
   "terms" | "festivals" | "events" | "registrations" | "teamSets" | "results" | "volunteers" |
@@ -93,7 +94,8 @@ function toRegistration(r: typeof registrations.$inferSelect): Registration {
   };
 }
 
-export async function loadAdminSnapshot(): Promise<AdminSnapshot> {
+export async function loadAdminSnapshot(role: StaffRole): Promise<AdminSnapshot> {
+  const complaintList = await listComplaints(role);
   const [t, f, e, r, tm, members, sets, res, placements, vol, comm, alum, people, log] = await Promise.all([
     db.select().from(terms).orderBy(asc(terms.startsAt)),
     db.select().from(festivals).orderBy(asc(festivals.startsAt)),
@@ -159,7 +161,7 @@ export async function loadAdminSnapshot(): Promise<AdminSnapshot> {
       id: x.id, name: x.name, batch: x.batch, org: x.org, linkedinUrl: x.linkedinUrl, canHelpWith: x.canHelpWith,
       status: x.status, submittedAt: iso(x.submittedAt), consentGivenAt: iso(x.consentGivenAt),
     })),
-    complaints: [],
+    complaints: complaintList,
     committee: people.map((x) => ({
       id: x.id, name: x.name, email: x.email, role: x.role, active: x.active, addedAt: iso(x.addedAt),
       addedBy: actor(x.addedById, x.addedByName),

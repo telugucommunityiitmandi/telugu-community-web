@@ -7,6 +7,7 @@ import { withTx } from "@/db/tx";
 import { computeYearOfStudy, type IdentityProgramme } from "@/lib/identity";
 import { getActionContext, requireRole } from "@/server/ctx";
 import { getViewer } from "@/server/viewer";
+import { countUnreadForCurrentViewer } from "@/server/services/complaints";
 import type { ActionResult, Viewer } from "@/lib/types";
 
 const profileSchema = z.object({
@@ -70,9 +71,5 @@ export async function updateMyProfile(input: unknown): Promise<ActionResult<View
 
 export async function getUnreadComplaintCount(input?: unknown): Promise<number> {
   noInputSchema.parse(input);
-  const ctx = await getActionContext();
-  const authorization = requireRole(ctx, ["admin", "advisor"]);
-  if (!authorization.ok) return 0;
-  // Implemented in Prompt 5b; admin/advisor only.
-  return 0;
+  return countUnreadForCurrentViewer();
 }

@@ -1,0 +1,2 @@
+ALTER TABLE "complaints" DROP CONSTRAINT "complaints_core_member_routes_to_advisor";--> statement-breakpoint
+ALTER TABLE "complaints" ADD CONSTRAINT "complaints_core_member_needs_advisor" CHECK ("complaints"."target" <> 'core_member' OR "complaints"."route" = 'advisor_only');
