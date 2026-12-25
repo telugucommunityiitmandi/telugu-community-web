@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter, Noto_Sans_Telugu, Playfair_Display } from "next/font/google";
 import Footer from "@/components/layout/Footer";
 import Navbar from "@/components/layout/Navbar";
@@ -30,6 +30,8 @@ export const metadata: Metadata = {
   title: `${site.name} | ${site.subtitle}`,
   description: "Celebrating Telugu culture and community at IIT Mandi.",
 };
+
+export const viewport: Viewport = { colorScheme: "light" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (

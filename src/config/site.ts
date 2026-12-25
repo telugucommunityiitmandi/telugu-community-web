@@ -10,7 +10,8 @@ export interface NavigationItem {
 }
 
 export const site = {
-  name: "Telugu Community",
+  name: "Telugu Samithi",
+  nameTe: "తెలుగు సమితి",
   subtitle: "IIT Mandi",
   location: "Kamand Valley, IIT Mandi, Himachal Pradesh",
   coordinates: "31.78°N 77.00°E",

@@ -15,6 +15,7 @@ export default function Reveal({ children, delay = 0, className = "" }: RevealPr
     const element = elementRef.current;
     if (!element) return;
 
+    element.classList.add("rv-pending");
     element.style.transitionDelay = `${delay}ms`;
 
     if (!("IntersectionObserver" in window)) {

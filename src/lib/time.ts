@@ -38,7 +38,9 @@ export function istDateOnly(value: DateInput): string {
   }).format(toDate(value));
 }
 
-export function getEffectiveTimes(event: FestivalEvent) {
+export function getEffectiveTimes(
+  event: Pick<FestivalEvent, 'startsAt' | 'endsAt' | 'overrideStartsAt' | 'overrideEndsAt'>,
+) {
   return {
     startsAt: event.overrideStartsAt ?? event.startsAt,
     endsAt: event.overrideEndsAt ?? event.endsAt,
@@ -46,7 +48,7 @@ export function getEffectiveTimes(event: FestivalEvent) {
 }
 
 export function getEventDisplayStatus(
-  event: FestivalEvent,
+  event: Pick<FestivalEvent, 'startsAt' | 'endsAt' | 'overrideStartsAt' | 'overrideEndsAt' | 'manualStatus'>,
   now: DateInput,
 ): EventDisplayStatus {
   const { startsAt, endsAt } = getEffectiveTimes(event);

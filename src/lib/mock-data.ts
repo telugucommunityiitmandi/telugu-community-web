@@ -315,12 +315,13 @@ function demoWindow(opensAt: ISODateTime, closesAt: ISODateTime) {
   return { opensAt, closesAt, override: "auto" as const };
 }
 
+// Telugu strings need native-speaker proofreading before launch.
 const festivals: Festival[] = [
   {
     id: "freshers-meetup-2026",
     slug: "freshers-meetup-2026",
     termId: "odd-2026",
-    name: { en: "Freshers' Meetup", te: "నమస్కారం" },
+    name: { en: "Freshers' Meetup" },
     tagline: { en: "A familiar welcome at Kamand" },
     description: { en: "A friendly start to the year for Telugu students." },
     startsAt: "2026-08-12T10:00:00.000Z",
@@ -335,7 +336,7 @@ const festivals: Festival[] = [
     id: "ganesh-chaturthi-2026",
     slug: "ganesh-chaturthi-2026",
     termId: "odd-2026",
-    name: { en: "Ganesh Chaturthi" },
+    name: { en: "Ganesh Chaturthi", te: "వినాయక చవితి" },
     tagline: { en: "A festive evening together" },
     description: { en: "A community celebration with prayer, art, and a shared meal." },
     startsAt: "2026-09-06T10:00:00.000Z",
@@ -350,7 +351,7 @@ const festivals: Festival[] = [
     id: "sankranti-2027",
     slug: "sankranti-sambaralu-2027",
     termId: "even-2027",
-    name: { en: "Sankranti Sambaralu", te: "వేడుకలు" },
+    name: { en: "Sankranti Sambaralu", te: "సంక్రాంతి" },
     tagline: { en: "Harvest traditions at Kamand" },
     description: { en: "Two days of Telugu folk performances, games, and shared food." },
     startsAt: "2027-01-13T18:30:00.000Z",
@@ -365,7 +366,7 @@ const festivals: Festival[] = [
     id: "ugadi-2027",
     slug: "ugadi-2027",
     termId: "even-2027",
-    name: { en: "Ugadi" },
+    name: { en: "Ugadi", te: "ఉగాది" },
     tagline: { en: "A new year, shared together" },
     description: { en: "Welcome the Telugu new year with food, stories, and community." },
     startsAt: "2027-03-19T10:00:00.000Z",
