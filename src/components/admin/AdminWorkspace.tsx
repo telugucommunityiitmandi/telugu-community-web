@@ -31,6 +31,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal as UIKitModal } from "@/components/ui/Modal";
 import { Drawer } from "@/components/ui/Drawer";
 import { DataTable as AdminDataTable } from "@/components/admin/DataTable";
+import { TermField } from "@/components/admin/TermField";
 import { useAdminData, type AdminData } from "@/components/admin/useAdminData";
 import {
   escalateComplaintAction,
@@ -360,11 +361,13 @@ function FestivalEditor({
   existing,
   state,
   viewer,
+  readOnly,
   onClose,
 }: {
   existing: Festival | null;
   state: AdminData;
   viewer: Viewer;
+  readOnly: boolean;
   onClose: () => void;
 }) {
   const [name, setName] = useState(existing?.name.en ?? "");
@@ -382,10 +385,11 @@ function FestivalEditor({
   const [override, setOverride] = useState<TimeWindow["override"]>(existing?.volunteerWindow.override ?? "auto");
   const { notify } = useAdminFeedback();
 
-  const { actions } = useAdminData();
+  const { actions, refresh } = useAdminData();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (readOnly || !termId) return;
     const draft: Festival = {
       id: existing?.id ?? `${slugify(name)}-${crypto.randomUUID().slice(0, 8)}`,
       slug: existing?.slug ?? slugify(name),
@@ -421,7 +425,15 @@ function FestivalEditor({
         <Field label="Name (Telugu, optional)" hint="Optional Telugu name."><input className={inputClass} value={nameTe} onChange={(event) => setNameTe(event.target.value)} /></Field>
         <Field label="Tagline (English)"><input className={inputClass} value={tagline} onChange={(event) => setTagline(event.target.value)} /></Field>
         <Field label="Tagline (Telugu, optional)"><input className={inputClass} value={taglineTe} onChange={(event) => setTaglineTe(event.target.value)} /></Field>
-        <Field label="Term"><select className={inputClass} value={termId} onChange={(event) => setTermId(event.target.value)}>{state.terms.map((term) => <option key={term.id} value={term.id}>{term.label}</option>)}</select></Field>
+        <Field label="Term">
+          <TermField
+            terms={state.terms}
+            value={termId}
+            onChange={setTermId}
+            onCreated={refresh}
+            disabled={readOnly}
+          />
+        </Field>
         <Field label="Description (English, required)" hint="Required; describe the festival for visitors."><textarea className={`${inputClass} min-h-20 py-2`} required value={description} onChange={(event) => setDescription(event.target.value)} /></Field>
         <Field label="Description (Telugu, optional)" hint="Optional Telugu translation."><textarea className={`${inputClass} min-h-20 py-2`} value={descriptionTe} onChange={(event) => setDescriptionTe(event.target.value)} /></Field>
         <Field label="Starts at"><input className={inputClass} type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /></Field>
@@ -430,7 +442,7 @@ function FestivalEditor({
         <Field label="Volunteer override"><select className={inputClass} value={override} onChange={(event) => setOverride(event.target.value as TimeWindow["override"])}><option value="auto">Auto</option><option value="open">Open</option><option value="closed">Closed</option></select></Field>
         <Field label="Volunteer signups open"><input className={inputClass} type="datetime-local" required value={opensAt} onChange={(event) => setOpensAt(event.target.value)} /></Field>
         <Field label="Volunteer signups close"><input className={inputClass} type="datetime-local" required value={closesAt} onChange={(event) => setClosesAt(event.target.value)} /></Field>
-        <div className="flex justify-end gap-2 sm:col-span-2"><button className={buttonClass} type="button" onClick={onClose}>Cancel</button><button className={`${buttonClass} border-accent bg-accent text-on-inverse`} type="submit">Save festival</button></div>
+        <div className="flex justify-end gap-2 sm:col-span-2"><button className={buttonClass} type="button" onClick={onClose}>Cancel</button><button className={`${buttonClass} border-accent bg-accent text-on-inverse`} type="submit" disabled={readOnly || !termId}>Save festival</button></div>
       </form>
     </div>
   );
@@ -463,7 +475,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
   }, [formExpanded, mode]);
 
   async function showResult<T>(
-    pendingResult: Promise<{ ok: true; data: T } | { ok: false; message: string }>,
+    pendingResult: Promise<{ ok: true; data: T } | { ok: false, message: string }>,
     successMessage: string,
   ): Promise<void> {
     const result = await pendingResult;
@@ -512,6 +524,7 @@ function FestivalsTab({ viewer, editable }: { viewer: Viewer; editable: boolean 
               state={state}
               viewer={viewer}
               onClose={cancelEdit}
+              readOnly={!editable}
             />
           ) : (
             <EventEditor
@@ -969,7 +982,7 @@ function VolunteersTab({ viewer, editable }: { viewer: Viewer; editable: boolean
     <div className="grid gap-3 sm:grid-cols-3">
       <Field label="Festival"><select className={inputClass} value={festivalId} onChange={(event) => setFestivalId(event.target.value)}>{state.festivals.map((item) => <option key={item.id} value={item.id}>{item.name.en}</option>)}</select></Field>
       <Field label="Preferred area"><select className={inputClass} value={area} onChange={(event) => setArea(event.target.value as VolunteerArea | "")}><option value="">All areas</option>{areas.map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></Field>
-      {editable ? <Field label="Volunteer window override"><select className={inputClass} value={festival?.volunteerWindow.override ?? "auto"} onChange={(event) => void changeOverride(event.target.value as TimeWindow["override"])}><option value="auto">Auto</option><option value="open">Open</option><option value="closed">Closed</option></select></Field> : <p className="self-end pb-3 text-sm">Window: {festival?.volunteerWindow.override}</p>}
+      {editable ? <Field label="Volunteer window override"><select className={inputClass} value={festival?.volunteerWindow.override ?? "auto"} onChange={(event) => void changeOverride(event.target.value as TimeWindow["override"])}><option value="auto">Auto</option><option value="open">Open</option><option value="closed">Closed</option></select></Field> : <p className="self-end pb-3 text-sm text-muted">Window: {festival?.volunteerWindow.override}</p>}
     </div>
     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border border-border bg-surface p-3">
       <p className="text-sm"><strong>Community members</strong> · {state.communityMembers.filter((member) => member.leftAt === null).length}</p>
@@ -1029,7 +1042,7 @@ function ComplaintsTab({ editable }: { editable: boolean }) {
     <div>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Channel"><select className={inputClass} value={channel} onChange={(event) => setChannel(event.target.value as typeof channel)}><option value="all">All channels</option><option value="confidential">Confidential</option><option value="anonymous">Anonymous</option></select></Field>
-        <Field label="Status"><select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value as ComplaintStatus | "")}><option value="">All statuses</option>{statuses.map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>
+        <Field label="Status"><select className={inputClass} value={status} onChange={(event) => setStatus(event.target.value as ComplaintStatus | "") }><option value="">All statuses</option>{statuses.map((item) => <option key={item} value={item}>{item}</option>)}</select></Field>
       </div>
       <DataTable label="Complaints inbox"><table className="w-full min-w-[580px] border-collapse text-sm"><thead><tr><TableHead>Channel</TableHead><TableHead>Target</TableHead><TableHead>Date</TableHead><TableHead>Status</TableHead><TableHead>Read</TableHead></tr></thead><tbody>
         {filtered.map((item) => <tr key={item.id} className={`border-b border-border ${selectedId === item.id ? "bg-surface" : ""}`}>
